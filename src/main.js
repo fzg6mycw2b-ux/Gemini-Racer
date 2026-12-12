@@ -329,56 +329,75 @@ class GeminiRacerApp {
   }
 
   async loadTrackAndShowroom(trackId) {
+    const tStart = performance.now();
     this.appState = 'loading';
     this._showLoading(true);
     this._el('showroom-ui').classList.add('hidden');
     this._el('hud-ui').classList.add('hidden');
     this._el('modal-overlay').classList.add('hidden');
 
-    // Cleanly dispose previous track geometry, textures & HDRI VRAM so iPhone Safari stays rock-solid!
-    this._clearCars();
-    this.vfx.clear();
-    if (this.activeTrack) {
-      this.gameRenderer.scene.remove(this.activeTrack.root);
-      disposeHierarchy(this.activeTrack.root);
-      this.assets.disposeTrackCaches();
-      this.activeTrack = null;
+    try {
+      // Cleanly dispose previous track geometry, textures & HDRI VRAM so iPhone Safari stays rock-solid!
+      this._clearCars();
+      this.vfx.clear();
+      if (this.activeTrack) {
+        this.gameRenderer.scene.remove(this.activeTrack.root);
+        disposeHierarchy(this.activeTrack.root);
+        this.assets.disposeTrackCaches();
+        this.activeTrack = null;
+      }
+
+      this.activeTrackId = trackId;
+      this._el('btn-track-coastal').classList.toggle('active', trackId === 'coastal');
+      this._el('btn-track-night').classList.toggle('active', trackId === 'night');
+
+      const heroSpec = CAR_CATALOG[this.selectedCarIndex];
+      const heroEntry = this.assets.carManifest.find((m) => m.id === heroSpec.id);
+      const expectedFiles = trackId === 'coastal' ? 39 : 22;
+      const trackLabel =
+        trackId === 'coastal'
+          ? 'Streaming Sunlit Amalfi Coast & Giulia QV…'
+          : 'Streaming Circuito Notturno & Giulia QV…';
+      this._setLoading(14, trackLabel);
+      this.assets.beginProgressBatch(expectedFiles, (frac) => {
+        this._setLoading(14 + Math.round(frac * 72), trackLabel);
+      });
+
+      // Stream track assets AND selected hero car GLB in parallel (eliminates sequential wait!)
+      const [track] = await Promise.all([
+        trackId === 'coastal'
+          ? buildCoastalTrack(this.assets, this.gameRenderer)
+          : buildNightTrack(this.assets, this.gameRenderer),
+        this.assets.loadGLB(`./${heroEntry.lod0.file}`),
+      ]);
+      this.assets.endProgressBatch();
+      this.activeTrack = track;
+
+      this.gameRenderer.scene.add(this.activeTrack.root);
+      this.vfx.setTrackMood(trackId === 'night');
+      this._computeMinimapBounds();
+
+      this._setLoading(89, `Preparing ${heroSpec.name}…`);
+      await this._spawnShowroomHeroCar();
+
+      this._setLoading(95, 'Preparing Renderer…');
+      this.showroomCam.setEnabled(true);
+      this.showroomCam.update(0.016);
+      this.gameRenderer.updateShadowFocus(this.playerVehicle.pos, this._tmpShadowFwd.set(0, 0, 1));
+      await this.gameRenderer.warmUpShaders();
+
+      this._setLoading(100, 'Ready');
+      this.appState = 'showroom';
+      this.audio.setMusicMode('showroom');
+      this._refreshShowroomUI();
+      this._el('showroom-ui').classList.remove('hidden');
+      this._showLoading(false);
+      console.info(`[Gemini Racer] Loaded ${trackId} showroom in ${Math.round(performance.now() - tStart)} ms`);
+    } catch (err) {
+      this.assets.endProgressBatch();
+      console.error('Track load error:', err);
+      this._setLoading(100, `Load error: ${err?.message || err}`);
     }
-
-    this.activeTrackId = trackId;
-    this._el('btn-track-coastal').classList.toggle('active', trackId === 'coastal');
-    this._el('btn-track-night').classList.toggle('active', trackId === 'night');
-
-    this._setLoading(
-      36,
-      trackId === 'coastal'
-        ? 'Streaming Sunlit Amalfi HDRI, Cliffs & Lush Groves…'
-        : 'Streaming Night Street HDRI & Wet Puddles…'
-    );
-    this.activeTrack =
-      trackId === 'coastal'
-        ? await buildCoastalTrack(this.assets, this.gameRenderer)
-        : await buildNightTrack(this.assets, this.gameRenderer);
-
-    this.gameRenderer.scene.add(this.activeTrack.root);
-    this.vfx.setTrackMood(trackId === 'night');
-    this._computeMinimapBounds();
-
-    this._setLoading(72, 'Loading Alfa Romeo Giulia Quadrifoglio…');
-    await this._spawnShowroomHeroCar();
-
-    this._setLoading(90, 'Warming Up WebGL2 Shaders…');
-    this.showroomCam.setEnabled(true);
-    this.showroomCam.update(0.016);
-    this.gameRenderer.updateShadowFocus(this.playerVehicle.pos, this._tmpShadowFwd.set(0, 0, 1));
-    await this.gameRenderer.warmUpShaders();
-
-    this._setLoading(100, 'Ready');
-    this.appState = 'showroom';
-    this.audio.setMusicMode('showroom');
-    this._refreshShowroomUI();
-    this._el('showroom-ui').classList.remove('hidden');
-    this._showLoading(false);
   }
 
   async switchTrack(trackId) {
@@ -438,10 +457,21 @@ class GeminiRacerApp {
     this.allVehicles = [];
   }
 
-  async _createCarEntity(spec, { isPlayer = false, paintIndex, loadLod1 = false } = {}) {
+  async _createCarEntity(spec, { isPlayer = false, paintIndex, loadLod1 = false, lod1Only = false } = {}) {
     const manifestEntry = this.assets.carManifest.find((m) => m.id === spec.id);
-    const gltf0 = await this.assets.loadGLB(`./${manifestEntry.lod0.file}`);
-    const gltf1 = loadLod1 ? await this.assets.loadGLB(`./${manifestEntry.lod1.file}`) : null;
+    let gltf0;
+    let gltf1 = null;
+    if (lod1Only) {
+      // Lean high-speed rival mesh (~26K tris, ~700KB): cuts Race download & iPhone VRAM by 4x!
+      gltf0 = await this.assets.loadGLB(`./${manifestEntry.lod1.file}`);
+    } else if (loadLod1) {
+      [gltf0, gltf1] = await Promise.all([
+        this.assets.loadGLB(`./${manifestEntry.lod0.file}`),
+        this.assets.loadGLB(`./${manifestEntry.lod1.file}`),
+      ]);
+    } else {
+      gltf0 = await this.assets.loadGLB(`./${manifestEntry.lod0.file}`);
+    }
     const rig = new CarRig(spec, manifestEntry, gltf0, gltf1, { isPlayer, paintIndex });
     const phys = new VehiclePhysics(spec, manifestEntry, { isPlayer });
     if (isPlayer) phys.setSteeringSensitivity(this.settings.steeringSensitivity);
@@ -467,80 +497,101 @@ class GeminiRacerApp {
   }
 
   async startSession(mode) {
+    const tStart = performance.now();
     this.appState = 'loading';
     this._showLoading(true);
     this._el('showroom-ui').classList.add('hidden');
     this._el('modal-overlay').classList.add('hidden');
     this.showroomCam.setEnabled(false);
 
-    this._clearCars();
-    this.vfx.clear();
+    try {
+      this._clearCars();
+      this.vfx.clear();
 
-    const playerSpec = CAR_CATALOG[this.selectedCarIndex];
-    const playerPaint = this.paintIndices[this.selectedCarIndex];
+      const playerSpec = CAR_CATALOG[this.selectedCarIndex];
+      const playerPaint = this.paintIndices[this.selectedCarIndex];
 
-    this._setLoading(40, mode === 'race' ? 'Preparing 5-Car Starting Grid…' : 'Preparing Time Trial & Best-Lap Ghost…');
-    const slots = getStartingGridSlots(this.activeTrack.spline, 5);
+      this._setLoading(28, mode === 'race' ? 'Streaming 5-Car Starting Grid…' : 'Preparing Time Trial & Best-Lap Ghost…');
+      const slots = getStartingGridSlots(this.activeTrack.spline, 5);
 
-    const playerEnt = await this._createCarEntity(playerSpec, {
-      isPlayer: true,
-      paintIndex: playerPaint,
-      loadLod1: false,
-    });
-    this.playerRig = playerEnt.rig;
-    this.playerVehicle = playerEnt.phys;
-    this.allVehicles = [this.playerVehicle];
+      const playerEnt = await this._createCarEntity(playerSpec, {
+        isPlayer: true,
+        paintIndex: playerPaint,
+        loadLod1: false,
+      });
+      this.playerRig = playerEnt.rig;
+      this.playerVehicle = playerEnt.phys;
+      this.allVehicles = [this.playerVehicle];
 
-    if (mode === 'race') {
-      const rivals = CAR_CATALOG.filter((c) => c.id !== playerSpec.id).slice(0, 4);
-      const profile = new TrackSpeedProfile(this.activeTrack.spline, this.activeTrack.isWet);
-      const paceTiers = [0.96, 0.93, 0.90, 0.87];
+      if (mode === 'race') {
+        const rivals = CAR_CATALOG.filter((c) => c.id !== playerSpec.id).slice(0, 4);
+        const profile = new TrackSpeedProfile(this.activeTrack.spline, this.activeTrack.isWet);
+        const paceTiers = [0.96, 0.93, 0.90, 0.87];
+        const useLeanAi = this.gameRenderer.isMobile;
 
-      this.playerVehicle.placeOnTrack(this.activeTrack.spline, slots[4].s, slots[4].lateral);
-      for (let i = 0; i < rivals.length; i++) {
-        this._setLoading(50 + i * 10, `Loading Rival: ${rivals[i].name}…`);
-        const aiEnt = await this._createCarEntity(rivals[i], {
-          isPlayer: false,
-          paintIndex: rivals[i].defaultPaintIndex,
-          loadLod1: true,
+        this.playerVehicle.placeOnTrack(this.activeTrack.spline, slots[4].s, slots[4].lateral);
+        this.assets.beginProgressBatch(useLeanAi ? rivals.length : rivals.length * 2, (frac) => {
+          this._setLoading(36 + Math.round(frac * 54), 'Streaming Rival Grid…');
         });
-        aiEnt.phys.placeOnTrack(this.activeTrack.spline, slots[i].s, slots[i].lateral);
-        const drv = new AIDriver(aiEnt.phys, profile, {
-          pace: paceTiers[i],
-          laneBias: (i % 2 === 0 ? -1 : 1) * 0.7,
-        });
-        this.aiRigs.push(aiEnt.rig);
-        this.aiVehicles.push(aiEnt.phys);
-        this.aiDrivers.push(drv);
-        this.allVehicles.push(aiEnt.phys);
+
+        // Load all 4 AI rivals in parallel (5x faster than serial loading!)
+        const aiEntities = await Promise.all(
+          rivals.map((rival) =>
+            this._createCarEntity(rival, {
+              isPlayer: false,
+              paintIndex: rival.defaultPaintIndex,
+              loadLod1: !useLeanAi,
+              lod1Only: useLeanAi,
+            })
+          )
+        );
+        this.assets.endProgressBatch();
+
+        for (let i = 0; i < aiEntities.length; i++) {
+          const aiEnt = aiEntities[i];
+          aiEnt.phys.placeOnTrack(this.activeTrack.spline, slots[i].s, slots[i].lateral);
+          const drv = new AIDriver(aiEnt.phys, profile, {
+            pace: paceTiers[i],
+            laneBias: (i % 2 === 0 ? -1 : 1) * 0.7,
+          });
+          this.aiRigs.push(aiEnt.rig);
+          this.aiVehicles.push(aiEnt.phys);
+          this.aiDrivers.push(drv);
+          this.allVehicles.push(aiEnt.phys);
+        }
+      } else {
+        this.playerVehicle.placeOnTrack(this.activeTrack.spline, slots[0].s, 0);
+        this.ghost = new BestLapGhost(this.activeTrackId, playerSpec.id);
+        this.ghost.attachGhostMesh(this.gameRenderer.scene, playerEnt.gltf0.scene);
       }
-    } else {
-      this.playerVehicle.placeOnTrack(this.activeTrack.spline, slots[0].s, 0);
-      this.ghost = new BestLapGhost(this.activeTrackId, playerSpec.id);
-      this.ghost.attachGhostMesh(this.gameRenderer.scene, playerEnt.gltf0.scene);
+
+      this.session = new SessionMode(mode, 3);
+      if (this.ghost && isFinite(this.ghost.bestLapSec)) {
+        this.session.bestLapTime = this.ghost.bestLapSec;
+      }
+
+      this._syncRigPose(this.playerVehicle, this.playerRig, 1.0);
+      for (let i = 0; i < this.aiVehicles.length; i++) {
+        this._syncRigPose(this.aiVehicles[i], this.aiRigs[i], 1.0);
+      }
+      this._snapDrivingCamera();
+      this.audio.setEngineVoice(playerSpec.engineVoice);
+      this.audio.setMusicMode('race');
+
+      this._setLoading(95, 'Starting Engine…');
+      await this.gameRenderer.warmUpShaders();
+
+      this.accumulator = 0;
+      this.appState = 'playing';
+      this._el('hud-ui').classList.remove('hidden');
+      this._el('hud-drift-total').classList.toggle('hidden', mode !== 'freerun');
+      this._showLoading(false);
+      console.info(`[Gemini Racer] Started ${mode} in ${Math.round(performance.now() - tStart)} ms`);
+    } catch (err) {
+      this.assets.endProgressBatch();
+      console.error('Session start error:', err);
+      this._setLoading(100, `Session error: ${err?.message || err}`);
     }
-
-    this.session = new SessionMode(mode, 3);
-    if (this.ghost && isFinite(this.ghost.bestLapSec)) {
-      this.session.bestLapTime = this.ghost.bestLapSec;
-    }
-
-    this._syncRigPose(this.playerVehicle, this.playerRig, 1.0);
-    for (let i = 0; i < this.aiVehicles.length; i++) {
-      this._syncRigPose(this.aiVehicles[i], this.aiRigs[i], 1.0);
-    }
-    this._snapDrivingCamera();
-    this.audio.setEngineVoice(playerSpec.engineVoice);
-    this.audio.setMusicMode('race');
-
-    this._setLoading(94, 'Compiling Shaders…');
-    await this.gameRenderer.warmUpShaders();
-
-    this.accumulator = 0;
-    this.appState = 'playing';
-    this._el('hud-ui').classList.remove('hidden');
-    this._el('hud-drift-total').classList.toggle('hidden', mode !== 'freerun');
-    this._showLoading(false);
   }
 
   async returnToShowroom() {

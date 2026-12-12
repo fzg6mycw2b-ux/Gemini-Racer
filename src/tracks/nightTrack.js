@@ -258,7 +258,7 @@ export async function buildNightTrack(assetManager, renderer) {
     lamp2Glb,
     hvacGlb,
   ] = await Promise.all([
-    assetManager.loadHdriEnvironment('./assets/env/hdri/shanghai_bund_2k.hdr'),
+    assetManager.loadHdriEnvironment('./assets/env/hdri/shanghai_bund_1k.hdr'),
     assetManager.loadPbrSet('asphalt_track', 2, 1),
     assetManager.loadPbrSet('asphalt_02', 1, 1),
     assetManager.loadPbrSet('concrete_layers_02', 1, 1),

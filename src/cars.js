@@ -465,9 +465,15 @@ export class CarRig {
           headlightMaterials.push(outMat);
         } else if (role === 'wheel') {
           outMat = m.clone();
+          if (outMat.transmission) outMat.transmission = 0;
           if (outMat.envMapIntensity !== undefined) outMat.envMapIntensity = 1.55;
         } else {
           outMat = m.clone();
+          if (outMat.transmission) {
+            outMat.transmission = 0;
+            outMat.transparent = true;
+            outMat.opacity = Math.min(outMat.opacity ?? 0.65, 0.65);
+          }
           if (outMat.envMapIntensity !== undefined) outMat.envMapIntensity = 1.45;
         }
         matUpgradeCache.set(m, outMat);

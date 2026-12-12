@@ -10,8 +10,8 @@ const UA = 'GeminiRacerAssetPipeline/1.0 (https://github.com/fzg6mycw2b-ux/Gemin
 const OUT_ROOT = path.resolve(process.cwd(), 'assets/env');
 
 const HDRIS = [
-  { id: 'kloofendal_48d_partly_cloudy_puresky', out: 'hdri/amalfi_sunlit_puresky_2k.hdr', res: '2k' },
-  { id: 'shanghai_bund', out: 'hdri/shanghai_bund_2k.hdr', res: '2k' },
+  { id: 'kloofendal_48d_partly_cloudy_puresky', out: 'hdri/amalfi_sunlit_puresky_1k.hdr', res: '1k' },
+  { id: 'shanghai_bund', out: 'hdri/shanghai_bund_1k.hdr', res: '1k' },
 ];
 
 const TEXTURES = [

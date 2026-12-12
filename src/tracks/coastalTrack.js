@@ -477,7 +477,7 @@ export async function buildCoastalTrack(assetManager, renderer) {
     shrubGlb,
     grassTuftGlb,
   ] = await Promise.all([
-    assetManager.loadHdriEnvironment('./assets/env/hdri/amalfi_sunlit_puresky_2k.hdr'),
+    assetManager.loadHdriEnvironment('./assets/env/hdri/amalfi_sunlit_puresky_1k.hdr'),
     assetManager.loadPbrSet('asphalt_track', 2, 1),
     assetManager.loadPbrSet('asphalt_02', 1, 1),
     assetManager.loadPbrSet('concrete_layers_02', 1, 1),
@@ -520,14 +520,14 @@ export async function buildCoastalTrack(assetManager, renderer) {
 
   // 1. Crisp Sunlit Mediterranean Sky Dome
   const skyDome = new THREE.Mesh(
-    new THREE.SphereGeometry(1400, 44, 26),
+    new THREE.SphereGeometry(1400, 36, 20),
     createSkyDomeMaterial(hdriBundle.skyTexture, envU, 1.02)
   );
   skyDome.frustumCulled = false;
   trackRoot.add(skyDome);
 
   // 2. Dual-Zone Sculpted Coastal Terrain:
-  //    (A) Outer macro heightfield (1500m x 1500m) +
+  //    (A) Fast outer macro heightfield (1520m x 1520m, 140x140) +
   //    (B) High-resolution near-track corridor ribbon (~1.8m spacing) eliminating roadside low-poly facets!
   const sampleNaturalCoastalHeight = (wx, wz) => {
     const inlandSlope = THREE.MathUtils.clamp((wx + 34) / 235, -1.2, 2.4);
@@ -548,24 +548,24 @@ export async function buildCoastalTrack(assetManager, renderer) {
   };
 
   const sampleCoastalTerrainHeight = (wx, wz, forProp = false) => {
-    const c = spline.findClosest(wx, wz, -1);
-    const distFromCenter = Math.hypot(wx - c.pos.x, wz - c.pos.z);
     const natY = sampleNaturalCoastalHeight(wx, wz);
+    const c = spline.findClosestFast(wx, wz, forProp ? 38 : 54);
+    if (!c) return natY;
 
     // For outer macro terrain: recess smoothly beneath road & near-corridor ribbon so high-res ribbon owns the foreground
     const trenchOuter = c.halfWidth + (forProp ? 2.2 : 16.5);
     const blendSpan = forProp ? 22.0 : 28.0;
-    if (distFromCenter < trenchOuter + blendSpan) {
+    if (c.dist < trenchOuter + blendSpan) {
       const roadEdgeY = c.surfaceY - (forProp ? 0.16 : 2.1);
-      if (distFromCenter <= trenchOuter) return roadEdgeY;
-      const t = THREE.MathUtils.smoothstep(distFromCenter, trenchOuter, trenchOuter + blendSpan);
+      if (c.dist <= trenchOuter) return roadEdgeY;
+      const t = THREE.MathUtils.smoothstep(c.dist, trenchOuter, trenchOuter + blendSpan);
       return THREE.MathUtils.lerp(roadEdgeY, natY, t);
     }
     return natY;
   };
 
   const terrainSize = 1520;
-  const terrainSegs = 220;
+  const terrainSegs = 140;
   const terrainGeo = new THREE.PlaneGeometry(terrainSize, terrainSize, terrainSegs, terrainSegs);
   terrainGeo.rotateX(-Math.PI / 2);
   const tPos = terrainGeo.attributes.position;
@@ -612,8 +612,8 @@ export async function buildCoastalTrack(assetManager, renderer) {
             const shoulderY = smp.pos.y + smp.right.y * lat - 0.14;
             wy = THREE.MathUtils.lerp(shoulderY, natY, blend);
             // Prevent corridor mesh from ever poking above a neighboring road segment on tight hairpins
-            const nearRoad = spline.findClosest(wx, wz, i);
-            if (Math.abs(nearRoad.lateral) < nearRoad.halfWidth + 1.8) {
+            const nearRoad = spline.findClosestFast(wx, wz, 14);
+            if (nearRoad && Math.abs(nearRoad.lateral) < nearRoad.halfWidth + 1.8) {
               wy = Math.min(wy, nearRoad.surfaceY - 0.25);
             }
           }
@@ -837,8 +837,8 @@ export async function buildCoastalTrack(assetManager, renderer) {
     const vz = smp.pos.z + smp.right.z * side * dist;
     const vy = sampleCoastalTerrainHeight(vx, vz, true);
     if (vy < 2.0) continue;
-    const chk = spline.findClosest(vx, vz, i);
-    if (Math.abs(chk.lateral) < chk.halfWidth + 11.5) continue;
+    const chk = spline.findClosestFast(vx, vz, 22);
+    if (chk && Math.abs(chk.lateral) < chk.halfWidth + 11.5) continue;
     const yaw = Math.atan2(smp.pos.x - vx, smp.pos.z - vz) + (rng() - 0.5) * 0.4;
     const sc = 0.88 + rng() * 0.36;
     buildItalianVillaBuffers(vx, vy, vz, yaw, sc, rng, villaBuckets);
@@ -897,8 +897,8 @@ export async function buildCoastalTrack(assetManager, renderer) {
         // Preserve clean pit lane & uninterrupted turquoise sea view beside showroom hero car
         if (tx > 6 && tx < 30 && tz < 5 && tz > -95) continue;
         if (tx < -4 && tz > -28 && tz < 85) continue;
-        const chk = spline.findClosest(tx, tz, i);
-        if (Math.abs(chk.lateral) < chk.halfWidth + 6.2) continue;
+        const chk = spline.findClosestFast(tx, tz, 16);
+        if (chk && Math.abs(chk.lateral) < chk.halfWidth + 6.2) continue;
         if (!isClearOfVillas(tx, tz, 4.5)) continue;
 
         const pick = rng();
@@ -942,8 +942,8 @@ export async function buildCoastalTrack(assetManager, renderer) {
       const rx = v.x + Math.cos(ang) * (v.r * 0.82 + 2.2);
       const rz = v.z + Math.sin(ang) * (v.r * 0.82 + 2.2);
       const ry = sampleCoastalTerrainHeight(rx, rz, true);
-      const chk = spline.findClosest(rx, rz, -1);
-      if (ry < 1.2 || Math.abs(chk.lateral) < chk.halfWidth + 5.6) continue;
+      const chk = spline.findClosestFast(rx, rz, 16);
+      if (ry < 1.2 || (chk && Math.abs(chk.lateral) < chk.halfWidth + 5.6)) continue;
       const sc = k < 2 ? 0.80 + rng() * 0.28 : k === 2 ? 0.66 + rng() * 0.22 : 0.95 + rng() * 0.45;
       dummy.position.set(rx, ry - 0.25, rz);
       dummy.rotation.set(0, rng() * Math.PI * 2, 0);
@@ -963,8 +963,8 @@ export async function buildCoastalTrack(assetManager, renderer) {
       const rx = smp.pos.x + smp.right.x * side * dist;
       const rz = smp.pos.z + smp.right.z * side * dist;
       const ry = sampleCoastalTerrainHeight(rx, rz, true);
-      const chk = spline.findClosest(rx, rz, i);
-      if (Math.abs(chk.lateral) < chk.halfWidth + 3.8) continue;
+      const chk = spline.findClosestFast(rx, rz, 14);
+      if (chk && Math.abs(chk.lateral) < chk.halfWidth + 3.8) continue;
       if (rx > 6 && rx < 30 && rz < 5 && rz > -95) continue;
 
       if (ry > smp.pos.y + 0.5 && rng() < 0.45) {

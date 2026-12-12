@@ -82,17 +82,67 @@ export class TrackSpline {
       this.samples[i].racingOffset = desired;
     }
 
-    // Spatial hash grid for instant O(1) closest-point & terrain height lookups
+    // Spatial hash grid + AABB bounds for instant O(1) closest-point & terrain height lookups
     this.cellSize = 24;
     this.grid = new Map();
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (let i = 0; i < sampleCount; i++) {
       const p = this.samples[i].pos;
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.z < minZ) minZ = p.z;
+      if (p.z > maxZ) maxZ = p.z;
       const gx = Math.floor(p.x / this.cellSize);
       const gz = Math.floor(p.z / this.cellSize);
       const key = `${gx},${gz}`;
       if (!this.grid.has(key)) this.grid.set(key, []);
       this.grid.get(key).push(i);
     }
+    this.bounds = { minX, maxX, minZ, maxZ };
+    this._fastRes = { dist: 0, surfaceY: 0, halfWidth: 0, lateral: 0 };
+  }
+
+  /**
+   * Zero-allocation fast road proximity query for terrain & prop generation.
+   * Returns null immediately if farther than maxDist from the track!
+   */
+  findClosestFast(x, z, maxDist = 60) {
+    const b = this.bounds;
+    if (x < b.minX - maxDist || x > b.maxX + maxDist || z < b.minZ - maxDist || z > b.maxZ + maxDist) {
+      return null;
+    }
+    const maxD2 = maxDist * maxDist;
+    const radiusCells = Math.ceil(maxDist / this.cellSize);
+    const gx = Math.floor(x / this.cellSize);
+    const gz = Math.floor(z / this.cellSize);
+    let bestIdx = -1;
+    let bestD2 = maxD2;
+    for (let ox = -radiusCells; ox <= radiusCells; ox++) {
+      for (let oz = -radiusCells; oz <= radiusCells; oz++) {
+        const bucket = this.grid.get(`${gx + ox},${gz + oz}`);
+        if (!bucket) continue;
+        for (let k = 0; k < bucket.length; k++) {
+          const idx = bucket[k];
+          const p = this.samples[idx].pos;
+          const dx = x - p.x;
+          const dz = z - p.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            bestIdx = idx;
+          }
+        }
+      }
+    }
+    if (bestIdx < 0) return null;
+    const smp = this.samples[bestIdx];
+    const lateral = (x - smp.pos.x) * smp.right.x + (z - smp.pos.z) * smp.right.z;
+    const out = this._fastRes;
+    out.dist = Math.sqrt(bestD2);
+    out.halfWidth = smp.halfWidth;
+    out.lateral = lateral;
+    out.surfaceY = smp.pos.y + lateral * smp.right.y;
+    return out;
   }
 
   sampleAtS(s) {

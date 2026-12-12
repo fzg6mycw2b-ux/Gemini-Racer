@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
@@ -11,11 +10,8 @@ export class AssetManager {
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.pmrem.compileEquirectangularShader();
 
-    this.dracoLoader = new DRACOLoader();
-    this.dracoLoader.setDecoderPath('./vendor/three/examples/jsm/libs/draco/gltf/');
-
+    // All studio cars, foliage & Poly Haven props use fast Meshopt compression (zero Draco worker boot lag!)
     this.gltfLoader = new GLTFLoader();
-    this.gltfLoader.setDRACOLoader(this.dracoLoader);
     this.gltfLoader.setMeshoptDecoder(MeshoptDecoder);
 
     this.hdrLoader = new HDRLoader();
@@ -25,6 +21,27 @@ export class AssetManager {
     this.pbrCache = new Map();
     this.envCache = new Map();
     this.carManifest = null;
+
+    this._batchTotal = 0;
+    this._batchDone = 0;
+    this._onBatchProgress = null;
+  }
+
+  beginProgressBatch(expectedCount, callback) {
+    this._batchTotal = Math.max(1, expectedCount);
+    this._batchDone = 0;
+    this._onBatchProgress = callback || null;
+  }
+
+  endProgressBatch() {
+    this._onBatchProgress = null;
+  }
+
+  _tickProgress(label) {
+    this._batchDone++;
+    if (this._onBatchProgress) {
+      this._onBatchProgress(Math.min(1, this._batchDone / this._batchTotal), label);
+    }
   }
 
   async loadCarManifest() {
@@ -37,14 +54,22 @@ export class AssetManager {
 
   async loadGLB(url) {
     if (this.glbCache.has(url)) {
-      return this.glbCache.get(url);
+      const cached = await this.glbCache.get(url);
+      this._tickProgress(url);
+      return cached;
     }
     const promise = new Promise((resolve, reject) => {
       this.gltfLoader.load(
         url,
-        (gltf) => resolve(gltf),
+        (gltf) => {
+          this._tickProgress(url);
+          resolve(gltf);
+        },
         undefined,
-        (err) => reject(new Error(`GLB load failed (${url}): ${err?.message || err}`))
+        (err) => {
+          this.glbCache.delete(url);
+          reject(new Error(`GLB load failed (${url}): ${err?.message || err}`));
+        }
       );
     });
     this.glbCache.set(url, promise);
@@ -63,6 +88,7 @@ export class AssetManager {
           tex.anisotropy = this.maxAnisotropy;
           tex.flipY = flipY;
           tex.needsUpdate = true;
+          this._tickProgress(url);
           resolve(tex);
         },
         undefined,
@@ -73,7 +99,10 @@ export class AssetManager {
 
   async loadPbrSet(name, repeatX = 1, repeatY = 1) {
     const key = `${name}:${repeatX}x${repeatY}`;
-    if (this.pbrCache.has(key)) return this.pbrCache.get(key);
+    if (this.pbrCache.has(key)) {
+      this._tickProgress(name);
+      return this.pbrCache.get(key);
+    }
     const base = `./assets/env/textures/${name}`;
     const [map, normalMap, armMap] = await Promise.all([
       this.loadTexture(`${base}/diff.webp`, { srgb: true, repeatX, repeatY }),
@@ -86,7 +115,10 @@ export class AssetManager {
   }
 
   async loadHdriEnvironment(url) {
-    if (this.envCache.has(url)) return this.envCache.get(url);
+    if (this.envCache.has(url)) {
+      this._tickProgress(url);
+      return this.envCache.get(url);
+    }
     const hdrTex = await new Promise((resolve, reject) => {
       this.hdrLoader.load(
         url,
@@ -113,6 +145,7 @@ export class AssetManager {
     const pmremRT = this.pmrem.fromEquirectangular(hdrTex);
     const bundle = { envMap: pmremRT.texture, skyTexture: hdrTex, pmremRT };
     this.envCache.set(url, bundle);
+    this._tickProgress(url);
     return bundle;
   }
 
@@ -144,7 +177,6 @@ export class AssetManager {
     }
     this.pbrCache.clear();
     this.pmrem.dispose();
-    this.dracoLoader.dispose();
   }
 }
 

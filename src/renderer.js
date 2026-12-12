@@ -34,8 +34,8 @@ const RadianceClampShader = {
   `,
 };
 
-// Lightweight FidelityFX-style Contrast-Adaptive Sharpening (CAS) + subtle crisp color polish.
-// Eliminates post-process softness on iPhone Retina displays without introducing harsh edge ringing.
+// Lightweight FXAA 3.11 edge anti-aliasing + FidelityFX-style Contrast-Adaptive Sharpening (CAS).
+// Runs in a single zero-VRAM post-pass so iPhone Safari Metal never needs unstable MSAA+DepthTexture FBOs!
 const CrispFinishShader = {
   uniforms: {
     tDiffuse: { value: null },
@@ -57,24 +57,60 @@ const CrispFinishShader = {
     uniform float uVibrance;
     varying vec2 vUv;
 
+    float lumaOf(vec3 rgb) {
+      return dot(rgb, vec3(0.299, 0.587, 0.114));
+    }
+
     void main() {
       vec4 center = texture2D(tDiffuse, vUv);
       vec3 c = center.rgb;
+
+      vec3 nw = texture2D(tDiffuse, vUv + vec2(-uTexelSize.x,  uTexelSize.y)).rgb;
+      vec3 ne = texture2D(tDiffuse, vUv + vec2( uTexelSize.x,  uTexelSize.y)).rgb;
+      vec3 sw = texture2D(tDiffuse, vUv + vec2(-uTexelSize.x, -uTexelSize.y)).rgb;
+      vec3 se = texture2D(tDiffuse, vUv + vec2( uTexelSize.x, -uTexelSize.y)).rgb;
+
+      float lM  = lumaOf(c);
+      float lNW = lumaOf(nw);
+      float lNE = lumaOf(ne);
+      float lSW = lumaOf(sw);
+      float lSE = lumaOf(se);
+
+      float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
+      float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+      float lRange = lMax - lMin;
+
+      // Fast FXAA edge smoothing on jagged high-contrast silhouettes (car body, wheel spokes, guardrails)
+      if (lRange > max(0.055, lMax * 0.125)) {
+        vec2 dir = vec2(
+          -((lNW + lNE) - (lSW + lSE)),
+           ((lNW + lSW) - (lNE + lSE))
+        );
+        float dirReduce = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);
+        float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
+        dir = clamp(dir * rcpDirMin, vec2(-5.5), vec2(5.5)) * uTexelSize;
+
+        vec3 rgbA = 0.5 * (
+          texture2D(tDiffuse, vUv + dir * (1.0 / 3.0 - 0.5)).rgb +
+          texture2D(tDiffuse, vUv + dir * (2.0 / 3.0 - 0.5)).rgb
+        );
+        vec3 rgbB = rgbA * 0.5 + 0.25 * (
+          texture2D(tDiffuse, vUv + dir * -0.5).rgb +
+          texture2D(tDiffuse, vUv + dir *  0.5).rgb
+        );
+        float lB = lumaOf(rgbB);
+        c = (lB < lMin || lB > lMax) ? rgbA : rgbB;
+      }
+
+      // Contrast-Adaptive Sharpening on interior detail (attenuated on silhouette edges so FXAA stays silky)
       if (uSharpness > 0.001) {
-        vec3 n = texture2D(tDiffuse, vUv + vec2(0.0, uTexelSize.y)).rgb;
-        vec3 s = texture2D(tDiffuse, vUv - vec2(0.0, uTexelSize.y)).rgb;
-        vec3 e = texture2D(tDiffuse, vUv + vec2(uTexelSize.x, 0.0)).rgb;
-        vec3 w = texture2D(tDiffuse, vUv - vec2(uTexelSize.x, 0.0)).rgb;
-
-        vec3 mn = min(c, min(min(n, s), min(e, w)));
-        vec3 mx = max(c, max(max(n, s), max(e, w)));
-
-        // Contrast-adaptive weight attenuates sharpening on already high-contrast edges (no halos!)
-        vec3 amp = clamp(min(mn, 1.0 - mx) / max(mx, vec3(0.0001)), 0.0, 1.0);
-        amp = sqrt(amp);
-        vec3 blur = (n + s + e + w) * 0.25;
-        vec3 sharpened = c + (c - blur) * (amp * uSharpness * 2.1);
-        c = clamp(sharpened, mn * 0.92, mx * 1.06 + 0.02);
+        vec3 mn = min(c, min(min(nw, ne), min(sw, se)));
+        vec3 mx = max(c, max(max(nw, ne), max(sw, se)));
+        vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(0.0001)), 0.0, 1.0));
+        vec3 blur = (nw + ne + sw + se) * 0.25;
+        float edgeAtten = 1.0 - smoothstep(0.14, 0.34, lRange) * 0.65;
+        vec3 sharpened = c + (c - blur) * (amp * uSharpness * 1.95 * edgeAtten);
+        c = clamp(sharpened, mn * 0.94, mx * 1.05 + 0.02);
       }
 
       // Subtle natural vibrance boost (lifts muted greens/blues without clipping saturated reds)
@@ -160,33 +196,32 @@ export class GameRenderer {
 
   _getTierConfig(tier) {
     const nativeDpr = window.devicePixelRatio || 1;
+    // Note: WebGL2 forbids combining multisampled FBOs (samples > 0) with a DepthTexture on iOS Safari Metal;
+    // crisp edge AA is handled by single-pass FXAA + CAS in CrispFinishShader with zero extra framebuffer VRAM!
     if (tier === 'high') {
       return {
-        maxDpr: Math.min(nativeDpr, 2.25),
-        minDpr: Math.min(nativeDpr, 1.75),
-        shadowSize: 2048,
-        msaa: this.renderer.capabilities.isWebGL2 && !this.isSoftwareGL ? 4 : 0,
-        sharpness: 0.26,
+        maxDpr: Math.min(nativeDpr, this.isMobile ? 1.85 : 2.0),
+        minDpr: Math.min(nativeDpr, this.isMobile ? 1.45 : 1.65),
+        shadowSize: this.isMobile ? 1536 : 2048,
+        sharpness: 0.25,
         adaptive: false,
       };
     }
     if (tier === 'performance') {
       return {
-        maxDpr: Math.min(nativeDpr, 1.55),
-        minDpr: Math.min(nativeDpr, 1.2),
+        maxDpr: Math.min(nativeDpr, this.isMobile ? 1.25 : 1.45),
+        minDpr: Math.min(nativeDpr, 1.0),
         shadowSize: 1024,
-        msaa: this.renderer.capabilities.isWebGL2 && !this.isSoftwareGL ? 2 : 0,
         sharpness: 0.18,
         adaptive: true,
       };
     }
-    // 'auto' — Retina-crisp iPhone 60 FPS sweet spot (never blurs down to 0.9!)
+    // 'auto' — Crisp Retina iPhone 60 FPS sweet spot with low FBO VRAM footprint
     return {
-      maxDpr: Math.min(nativeDpr, this.isMobile ? 2.0 : 2.0),
-      minDpr: Math.min(nativeDpr, this.isMobile ? 1.45 : 1.35),
-      shadowSize: this.isSoftwareGL ? 1024 : this.isMobile ? 1536 : 2048,
-      msaa: this.renderer.capabilities.isWebGL2 && !this.isSoftwareGL ? 4 : 0,
-      sharpness: 0.24,
+      maxDpr: Math.min(nativeDpr, this.isMobile ? 1.55 : 1.85),
+      minDpr: Math.min(nativeDpr, this.isMobile ? 1.2 : 1.3),
+      shadowSize: this.isSoftwareGL || this.isMobile ? 1024 : 2048,
+      sharpness: 0.23,
       adaptive: true,
     };
   }
@@ -226,24 +261,22 @@ export class GameRenderer {
     }
 
     this.renderer.setPixelRatio(this.currentDpr);
-    this.renderTarget = new THREE.WebGLRenderTarget(
-      Math.max(1, Math.floor(w * this.currentDpr)),
-      Math.max(1, Math.floor(h * this.currentDpr)),
-      {
-        type: THREE.HalfFloatType,
-        samples: cfg.msaa,
-        depthTexture: new THREE.DepthTexture(
-          Math.max(1, Math.floor(w * this.currentDpr)),
-          Math.max(1, Math.floor(h * this.currentDpr)),
-          THREE.UnsignedIntType
-        ),
-      }
+    const rtW = Math.max(1, Math.floor(w * this.currentDpr));
+    const rtH = Math.max(1, Math.floor(h * this.currentDpr));
+    const gl = this.renderer.getContext();
+    const supportsHalfFloatRT = !!(
+      gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')
     );
+    this.renderTarget = new THREE.WebGLRenderTarget(rtW, rtH, {
+      type: supportsHalfFloatRT ? THREE.HalfFloatType : THREE.UnsignedByteType,
+      samples: 0,
+      depthTexture: new THREE.DepthTexture(rtW, rtH, THREE.UnsignedIntType),
+    });
 
     this.composer = new EffectComposer(this.renderer, this.renderTarget);
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.clampPass = new ShaderPass(RadianceClampShader);
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.16, 0.34, 1.38);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(Math.floor(w * 0.5), Math.floor(h * 0.5)), 0.16, 0.34, 1.38);
     this.outputPass = new OutputPass();
     this.crispPass = new ShaderPass(CrispFinishShader);
     this.crispPass.uniforms.uSharpness.value = cfg.sharpness;
@@ -330,7 +363,7 @@ export class GameRenderer {
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(this.currentDpr);
     this.composer.setSize(w, h);
-    this.bloomPass.resolution.set(w, h);
+    this.bloomPass.resolution.set(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
     if (this.crispPass) {
       this.crispPass.uniforms.uTexelSize.value.set(
         1 / Math.max(1, w * this.currentDpr),
@@ -362,10 +395,19 @@ export class GameRenderer {
   }
 
   async warmUpShaders() {
+    // Yield one frame so the loading bar paints smoothly before initial shader compile;
+    // skip blocking compileAsync on iOS/mobile WebKit where compileAsync can stall for 5-20s or hang!
+    await new Promise((r) => requestAnimationFrame(r));
+    if (this.isMobile) return;
     if (typeof this.renderer.compileAsync === 'function') {
-      await this.renderer.compileAsync(this.scene, this.camera);
-    } else {
-      this.renderer.compile(this.scene, this.camera);
+      try {
+        await Promise.race([
+          this.renderer.compileAsync(this.scene, this.camera),
+          new Promise((r) => setTimeout(r, 1200)),
+        ]);
+      } catch {
+        // Fallback safely to lazy first-frame compilation
+      }
     }
   }
 
