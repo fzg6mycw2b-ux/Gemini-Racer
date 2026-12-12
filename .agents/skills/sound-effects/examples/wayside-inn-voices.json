@@ -1,0 +1,41 @@
+{
+ "schema": "sound-effects/1",
+ "title": "Wayside Inn voices",
+ "seed": 2051,
+ "notes": "Three characters of a roadside inn who talk without words, each voice stylized for its character from the guide's roles: the innkeeper from the hero (a little higher, livelier and breathier), the guard from the brute, and a sprite. Their lines are written in English, Chinese and Japanese; each voice speaks its own made-up language, the innkeeper the default one. Every render times each character of the text for the game's dialogue box. The sprite's note is read as blips, the innkeeper also has a bank of syllables for any text, and a wolf in the yard calls.",
+ "style": {"space": {"size": 0.6, "decay": 0.5, "mix": 0.08}},
+ "dialects": {
+  "gruff": {"consonants": ["b", "d", "g", "z", "v"], "vowels": "aou", "syllables": 12},
+  "sprite": {"consonants": "soft", "vowels": "aei", "syllables": 10}
+ },
+ "voices": {
+  "hanna": {"kind": "human", "size": 0.8, "pitch": 240, "range": 8, "rate": 9, "breath": 0.12},
+  "brann": {"kind": "human", "size": 1.4, "pitch": 92, "range": 4, "rate": 7, "rough": 0.4, "dialect": "gruff"},
+  "pip": {"kind": "critter", "size": 0.45, "pitch": 560, "range": 8, "rate": 9, "breath": 0.15, "dialect": "sprite"},
+  "wolf": {"kind": "critter", "size": 0.9, "pitch": 260, "range": 6, "rate": 5, "breath": 0.2}
+ },
+ "sounds": [
+  {"id": "hanna_welcome", "category": "voice", "notes": "The innkeeper greets a guest, warmly.",
+   "layers": [{"source": {"type": "babble", "voice": "hanna", "text": "Welcome, traveller! A room for the night?", "emotion": "happy"}}]},
+  {"id": "hanna_price", "category": "voice", "notes": "The innkeeper names a price, plainly (Chinese text).",
+   "layers": [{"source": {"type": "babble", "voice": "hanna", "text": "一晚三十個銅幣，早餐另算。"}}]},
+  {"id": "brann_halt", "category": "voice", "notes": "The guard stops someone at the door, gruffly.",
+   "layers": [{"source": {"type": "babble", "voice": "brann", "text": "Halt. Who goes there?", "emotion": "angry"}}]},
+  {"id": "brann_tired", "category": "voice", "notes": "The guard at the end of a long watch.",
+   "layers": [{"source": {"type": "babble", "voice": "brann", "text": "Another night... another storm.", "emotion": "sad"}}]},
+  {"id": "pip_hello", "category": "voice", "notes": "The sprite pops out, delighted (Japanese text).",
+   "layers": [{"source": {"type": "babble", "voice": "pip", "text": "やっほー！きらきら、見つけた！", "emotion": "happy"}}]},
+  {"id": "pip_scared", "category": "voice", "notes": "The sprite hears something in the dark.",
+   "layers": [{"source": {"type": "babble", "voice": "pip", "text": "What was that?!", "emotion": "afraid"}}]},
+  {"id": "pip_note", "category": "voice", "notes": "The sprite's note on the notice board, read as blips.",
+   "layers": [{"source": {"type": "blips", "voice": "pip", "text": "Gone to the woods. Back soon!", "wave": "triangle"}}]},
+  {"id": "hanna_bank", "category": "voice", "notes": "The innkeeper's syllables, for the game to play while any of her text appears.",
+   "bank": {"voice": "hanna", "count": 12}},
+  {"id": "wolf_alert", "category": "voice", "notes": "A wolf at the edge of the yard notices the guest.",
+   "layers": [{"source": {"type": "call", "voice": "wolf", "call": "alert"}}]},
+  {"id": "wolf_attack", "category": "voice", "notes": "The wolf lunges.",
+   "layers": [{"source": {"type": "call", "voice": "wolf", "call": "attack"}}]},
+  {"id": "wolf_hurt", "category": "voice", "notes": "The wolf is struck and yelps.",
+   "layers": [{"source": {"type": "call", "voice": "wolf", "call": "hurt"}}]}
+ ]
+}
