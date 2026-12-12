@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>GEMINI RACER — Alfa Romeo Giulia Quadrifoglio 3D Showcase</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230c0e12'/><rect x='5' y='6' width='6' height='20' fill='%23008c45'/><rect x='13' y='6' width='6' height='20' fill='%23f4f5f0'/><rect x='21' y='6' width='6' height='20' fill='%23cd212a'/></svg>" />
+  <meta name="description" content="Flagship mobile-first 3D WebGL2 racing showcase featuring the Alfa Romeo Giulia Quadrifoglio, photorealistic Amalfi coastal & wet neon night circuits, and tactile touch-drift physics." />
+  <link rel="stylesheet" href="./styles/main.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/build/three.module.js",
+        "three/addons/": "./vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Loading & Shader Warm-Up Veil -->
+  <div id="loading-overlay" class="loading-overlay">
+    <div class="loading-inner">
+      <div class="brand-kicker">ITALIAN MOTORSPORT SHOWCASE</div>
+      <h1 class="loading-title">GEMINI RACER</h1>
+      <div class="loading-bar-track">
+        <div id="loading-bar-fill" class="loading-bar-fill"></div>
+      </div>
+      <div id="loading-status" class="loading-status">Initializing WebGL2 PBR Pipeline…</div>
+    </div>
+  </div>
+
+  <!-- LIVE 3D SHOWROOM MENU OVERLAY -->
+  <div id="showroom-ui" class="showroom-ui hidden">
+    <header class="showroom-top">
+      <div class="brand-lockup">
+        <div class="brand-mark">
+          <span class="tricolore-g"></span><span class="tricolore-w"></span><span class="tricolore-r"></span>
+        </div>
+        <div>
+          <div class="brand-title">GEMINI RACER</div>
+          <div class="brand-sub">DRAG TO ORBIT • PINCH TO ZOOM</div>
+        </div>
+      </div>
+
+      <div class="showroom-top-right">
+        <div class="track-switcher" role="group" aria-label="Select Circuit">
+          <button id="btn-track-coastal" class="track-pill active" data-track="coastal">
+            <span class="pill-label">COSTIERA D'ORO</span>
+            <span class="pill-meta">AMALFI GOLDEN HOUR</span>
+          </button>
+          <button id="btn-track-night" class="track-pill" data-track="night">
+            <span class="pill-label">CIRCUITO NOTTURNO</span>
+            <span class="pill-meta">WET NEON NIGHT</span>
+          </button>
+        </div>
+        <button id="btn-mute-showroom" class="icon-btn" title="Toggle Audio" aria-label="Toggle Audio">🔊</button>
+      </div>
+    </header>
+
+    <footer class="showroom-bottom">
+      <section class="car-showcase-panel">
+        <div class="car-header-row">
+          <div>
+            <div id="showroom-car-brand" class="car-brand">ALFA ROMEO</div>
+            <div id="showroom-car-name" class="car-name">Giulia Quadrifoglio</div>
+            <div id="showroom-car-tagline" class="car-tagline">2.9L Twin-Turbo V6 • 510 HP • RWD</div>
+          </div>
+          <div class="car-nav-arrows">
+            <button id="btn-car-prev" class="nav-arrow-btn" aria-label="Previous Car">‹</button>
+            <span id="showroom-car-index" class="car-index-text">1 / 7</span>
+            <button id="btn-car-next" class="nav-arrow-btn" aria-label="Next Car">›</button>
+          </div>
+        </div>
+
+        <div class="paint-row">
+          <div id="paint-swatches" class="paint-swatches"></div>
+          <div id="paint-name" class="paint-name">Rosso Competizione</div>
+        </div>
+      </section>
+
+      <section class="mode-launch-panel">
+        <button id="btn-start-race" class="launch-btn launch-primary">
+          <span class="launch-title">RACE</span>
+          <span class="launch-sub">3 LAPS • GRID START VS 4 AI</span>
+        </button>
+        <button id="btn-start-freerun" class="launch-btn launch-secondary">
+          <span class="launch-title">FREE RUN</span>
+          <span class="launch-sub">TIME TRIAL GHOST • DRIFT SCORE</span>
+        </button>
+      </section>
+    </footer>
+  </div>
+
+  <!-- IN-GAME MOTORSPORT HUD & IPHONE TOUCH CONTROLS -->
+  <div id="hud-ui" class="hud-ui hidden">
+    <div class="hud-top">
+      <div class="hud-top-left">
+        <div class="hud-panel hud-primary-stat">
+          <div id="hud-stat-label" class="hud-micro">POSITION</div>
+          <div id="hud-stat-value" class="hud-big">1<span class="hud-slash">/5</span></div>
+        </div>
+        <canvas id="minimap-canvas" class="minimap-canvas" width="144" height="144"></canvas>
+      </div>
+
+      <div class="hud-top-center">
+        <div class="hud-panel hud-timing-bar">
+          <div class="timing-col">
+            <span class="hud-micro">LAP</span>
+            <span id="hud-lap" class="hud-mono">1 / 3</span>
+          </div>
+          <div class="timing-divider"></div>
+          <div class="timing-col">
+            <span class="hud-micro">TIME</span>
+            <span id="hud-time" class="hud-mono">00:00.000</span>
+          </div>
+          <div class="timing-divider"></div>
+          <div class="timing-col">
+            <span class="hud-micro">BEST</span>
+            <span id="hud-best" class="hud-mono">--:--.---</span>
+          </div>
+        </div>
+
+        <div id="drift-banner" class="drift-banner hidden">
+          <div class="drift-angle-row">
+            <span id="drift-state-label" class="drift-state-tag">DRIFT</span>
+            <span id="drift-angle-val" class="drift-angle-val">34°</span>
+            <span id="drift-mult-val" class="drift-mult-val">1.5×</span>
+          </div>
+          <div id="drift-pts-val" class="drift-pts-val">0</div>
+        </div>
+        <div id="drift-flash" class="drift-flash hidden"></div>
+      </div>
+
+      <div class="hud-top-right">
+        <button id="btn-cam" class="hud-action-btn" title="Switch Camera (C)">
+          <span class="hud-micro">CAM</span>
+          <span id="hud-cam-label" class="hud-action-val">CHASE</span>
+        </button>
+        <button id="btn-reset" class="hud-action-btn" title="Reset to Track (R)">
+          <span class="hud-micro">TRACK</span>
+          <span class="hud-action-val">RESET</span>
+        </button>
+        <button id="btn-pause" class="hud-action-btn" title="Pause (Esc)">
+          <span class="hud-micro">MENU</span>
+          <span class="hud-action-val">❚❚</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Countdown Banner -->
+    <div id="countdown-banner" class="countdown-banner hidden">3</div>
+
+    <!-- Bottom Telemetry Cluster (Tachometer Arc + Gear + Speed) -->
+    <div class="hud-bottom-center">
+      <div class="cluster-gauge">
+        <svg class="tach-svg" viewBox="0 0 220 112" aria-hidden="true">
+          <path d="M 18 100 A 92 92 0 0 1 202 100" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="10" stroke-linecap="round" />
+          <path id="tach-redline" d="M 176 34 A 92 92 0 0 1 202 100" fill="none" stroke="rgba(220,38,38,0.45)" stroke-width="10" stroke-linecap="round" />
+          <path id="tach-arc" d="M 18 100 A 92 92 0 0 1 202 100" fill="none" stroke="#f5f5f4" stroke-width="10" stroke-linecap="round" stroke-dasharray="289" stroke-dashoffset="289" />
+        </svg>
+        <div class="cluster-readout">
+          <div id="hud-gear" class="cluster-gear">1</div>
+          <div class="cluster-speed-wrap">
+            <div id="hud-speed" class="cluster-speed">0</div>
+            <div class="cluster-unit">KM/H</div>
+          </div>
+          <div id="hud-drift-total" class="cluster-drift-total hidden">DRIFT 0</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- iPhone Touch Control Deck -->
+    <div class="touch-controls">
+      <!-- Left Thumb Slide-Crossover Steering Arrow Pad -->
+      <div id="steer-pad" class="steer-pad" role="group" aria-label="Steering">
+        <div id="btn-steer-left" class="steer-arrow steer-left">
+          <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true">
+            <path d="M23 6 L10 18 L23 30" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <div class="steer-divider"></div>
+        <div id="btn-steer-right" class="steer-arrow steer-right">
+          <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true">
+            <path d="M13 6 L26 18 L13 30" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </div>
+      </div>
+
+      <!-- Right Thumb Pedal Cluster: Handbrake (Drift), Brake/Reverse, Gas -->
+      <div class="pedal-cluster">
+        <button id="btn-drift" class="pedal-btn pedal-drift" type="button">
+          <span class="pedal-label">DRIFT</span>
+          <span class="pedal-sub">E-BRAKE</span>
+        </button>
+        <button id="btn-brake" class="pedal-btn pedal-brake" type="button">
+          <span class="pedal-label">BRAKE</span>
+          <span class="pedal-sub">REV</span>
+        </button>
+        <button id="btn-gas" class="pedal-btn pedal-gas" type="button">
+          <span class="pedal-label">GAS</span>
+          <span class="pedal-sub">DRIVE</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAUSE / RACE FINISH MODAL -->
+  <div id="modal-overlay" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div id="modal-kicker" class="brand-kicker">SESSION PAUSED</div>
+      <h2 id="modal-title" class="modal-title">COSTIERA D'ORO</h2>
+      <div id="modal-results" class="modal-results hidden"></div>
+      <div class="modal-actions">
+        <button id="btn-modal-resume" class="launch-btn launch-primary">
+          <span class="launch-title">RESUME</span>
+        </button>
+        <button id="btn-modal-restart" class="launch-btn launch-secondary">
+          <span class="launch-title">RESTART</span>
+        </button>
+        <button id="btn-modal-showroom" class="launch-btn launch-ghost">
+          <span class="launch-title">SHOWROOM</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

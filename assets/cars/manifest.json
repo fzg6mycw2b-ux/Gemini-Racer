@@ -1,0 +1,429 @@
+[
+  {
+    "id": "giulia_qv",
+    "name": "Alfa Romeo Giulia Quadrifoglio",
+    "width": 2.046,
+    "height": 1.425,
+    "length": 4.639,
+    "wheelbase": 2.821,
+    "trackWidth": 1.553,
+    "wheelRadius": 0.328,
+    "wheels": {
+      "FL": {
+        "center": [
+          0.7765249907970428,
+          0.329841826838674,
+          1.5194010734558105
+        ],
+        "radius": 0.3283577747642994
+      },
+      "FR": {
+        "center": [
+          -0.7765249907970428,
+          0.329841826838674,
+          1.5194010734558105
+        ],
+        "radius": 0.32835778821026906
+      },
+      "RL": {
+        "center": [
+          0.7857191562652588,
+          0.32842720450174934,
+          -1.3013209998607635
+        ],
+        "radius": 0.328427177643535
+      },
+      "RR": {
+        "center": [
+          -0.7857191562652588,
+          0.32842720450174934,
+          -1.3013209998607635
+        ],
+        "radius": 0.3284271955490112
+      }
+    },
+    "caliperDefaultHex": "#f2b705",
+    "credits": {
+      "author": "Ddiaz Design (https://sketchfab.com/ddiaz-design)",
+      "license": "CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)",
+      "source": "https://sketchfab.com/3d-models/2016-alfa-romeo-giulia-quadrifoglio-8985b52ac8a84aaf90ccaa5669697001",
+      "title": "2016 Alfa Romeo Giulia Quadrifoglio"
+    },
+    "lod0": {
+      "file": "assets/cars/giulia_qv.glb",
+      "tris": 75597,
+      "kb": 1822
+    },
+    "lod1": {
+      "file": "assets/cars/giulia_qv_lod1.glb",
+      "tris": 26619,
+      "kb": 1173
+    }
+  },
+  {
+    "id": "porsche_gt3rs",
+    "name": "Porsche 911 GT3 RS (991.2)",
+    "width": 1.982,
+    "height": 1.324,
+    "length": 4.557,
+    "wheelbase": 2.452,
+    "trackWidth": 1.559,
+    "wheelRadius": 0.36,
+    "wheels": {
+      "FL": {
+        "center": [
+          0.7794860005378723,
+          0.35679961449932307,
+          1.21545772254467
+        ],
+        "radius": 0.3501597491558641
+      },
+      "FR": {
+        "center": [
+          -0.7794418334960938,
+          0.35679961449932307,
+          1.21545772254467
+        ],
+        "radius": 0.3501597554422915
+      },
+      "RL": {
+        "center": [
+          0.7799187302589417,
+          0.36971563337631674,
+          -1.2367056906223297
+        ],
+        "radius": 0.3697156310081482
+      },
+      "RR": {
+        "center": [
+          -0.7798745334148407,
+          0.36971563337631674,
+          -1.2367056906223297
+        ],
+        "radius": 0.3697156262718111
+      }
+    },
+    "caliperDefaultHex": "#f2b705",
+    "credits": {
+      "author": "Ddiaz Design (https://sketchfab.com/ddiaz-design)",
+      "license": "CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)",
+      "source": "https://sketchfab.com/3d-models/2019-porsche-911-9912-gt3-rs-97ea84db846e4945961dffb8b2d7af18",
+      "title": "2019 Porsche 911 (991.2) GT3 RS"
+    },
+    "lod0": {
+      "file": "assets/cars/porsche_gt3rs.glb",
+      "tris": 64004,
+      "kb": 1805
+    },
+    "lod1": {
+      "file": "assets/cars/porsche_gt3rs_lod1.glb",
+      "tris": 22083,
+      "kb": 824
+    }
+  },
+  {
+    "id": "huracan_lp610",
+    "name": "Lamborghini Huracán LP610-4",
+    "width": 2.231,
+    "height": 1.173,
+    "length": 4.459,
+    "wheelbase": 2.623,
+    "trackWidth": 1.658,
+    "wheelRadius": 0.337,
+    "wheels": {
+      "FL": {
+        "center": [
+          0.8288429081439972,
+          0.3628002665936947,
+          1.1669583320617676
+        ],
+        "radius": 0.3276652991771698
+      },
+      "FR": {
+        "center": [
+          -0.8288429081439972,
+          0.3628002665936947,
+          1.1669583320617676
+        ],
+        "radius": 0.3276653066277504
+      },
+      "RL": {
+        "center": [
+          0.8024895191192627,
+          0.38577298633754253,
+          -1.4562004208564758
+        ],
+        "radius": 0.34619105979800224
+      },
+      "RR": {
+        "center": [
+          -0.8024895489215851,
+          0.38577298633754253,
+          -1.4562004208564758
+        ],
+        "radius": 0.34619107097387314
+      }
+    },
+    "caliperDefaultHex": "#ff6a00",
+    "credits": {
+      "author": "Ddiaz Design (https://sketchfab.com/ddiaz-design)",
+      "license": "CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)",
+      "source": "https://sketchfab.com/3d-models/2015-lamborghini-huracan-lp610-4-6857c07260714cbbbb3b4b1d7087604f",
+      "title": "2015 Lamborghini Huracan LP610-4"
+    },
+    "lod0": {
+      "file": "assets/cars/huracan_lp610.glb",
+      "tris": 64092,
+      "kb": 1047
+    },
+    "lod1": {
+      "file": "assets/cars/huracan_lp610_lod1.glb",
+      "tris": 28026,
+      "kb": 613
+    }
+  },
+  {
+    "id": "ct5v_blackwing",
+    "name": "Cadillac CT5-V Blackwing",
+    "width": 2.039,
+    "height": 1.391,
+    "length": 4.95,
+    "wheelbase": 2.934,
+    "trackWidth": 1.612,
+    "wheelRadius": 0.317,
+    "wheels": {
+      "FL": {
+        "center": [
+          0.8076246380805969,
+          0.3173926770687103,
+          1.5751253962516785
+        ],
+        "radius": 0.3173926770687103
+      },
+      "FR": {
+        "center": [
+          -0.8039671182632446,
+          0.3173926770687103,
+          1.5751253962516785
+        ],
+        "radius": 0.3173926770687103
+      },
+      "RL": {
+        "center": [
+          0.7981910109519958,
+          0.31739267706871066,
+          -1.3587374985218048
+        ],
+        "radius": 0.31739267706871
+      },
+      "RR": {
+        "center": [
+          -0.8050153255462646,
+          0.31739267706871066,
+          -1.3587374985218048
+        ],
+        "radius": 0.31739267706871
+      }
+    },
+    "caliperDefaultHex": "#d42027",
+    "credits": {
+      "author": "RPMRender (https://sketchfab.com/RPMRender)",
+      "license": "SKETCHFAB Standard (https://sketchfab.com/licenses)",
+      "source": "https://sketchfab.com/3d-models/cadillac-ct5-v-blackwing-39a10acff4e4463f90a08be3a80a78b0",
+      "title": "Cadillac CT5-V Blackwing"
+    },
+    "lod0": {
+      "file": "assets/cars/ct5v_blackwing.glb",
+      "tris": 164203,
+      "kb": 2346
+    },
+    "lod1": {
+      "file": "assets/cars/ct5v_blackwing_lod1.glb",
+      "tris": 133390,
+      "kb": 2169
+    }
+  },
+  {
+    "id": "gtr_r35",
+    "name": "Nissan GT-R (R35)",
+    "width": 1.996,
+    "height": 1.395,
+    "length": 4.71,
+    "wheelbase": 2.779,
+    "trackWidth": 1.585,
+    "wheelRadius": 0.358,
+    "wheels": {
+      "FL": {
+        "center": [
+          0.792393684387207,
+          0.3591221917297256,
+          1.4192593693733215
+        ],
+        "radius": 0.35912217723810436
+      },
+      "FR": {
+        "center": [
+          -0.792393684387207,
+          0.3591221917297256,
+          1.4192593693733215
+        ],
+        "radius": 0.3591221868991852
+      },
+      "RL": {
+        "center": [
+          0.7968264520168304,
+          0.3564861609484069,
+          -1.3593617677688599
+        ],
+        "radius": 0.3560083233896876
+      },
+      "RR": {
+        "center": [
+          -0.7968264520168304,
+          0.3564861609484069,
+          -1.3593617677688599
+        ],
+        "radius": 0.3560083397751441
+      }
+    },
+    "caliperDefaultHex": "#d97706",
+    "credits": {
+      "author": "Ddiaz Design (https://sketchfab.com/ddiaz-design)",
+      "license": "CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)",
+      "source": "https://sketchfab.com/3d-models/2017-nissan-gt-r-r35-341010423e1e455db4da893c052d1cc6",
+      "title": "2017 Nissan GT-R (R35)"
+    },
+    "lod0": {
+      "file": "assets/cars/gtr_r35.glb",
+      "tris": 70902,
+      "kb": 1256
+    },
+    "lod1": {
+      "file": "assets/cars/gtr_r35_lod1.glb",
+      "tris": 24090,
+      "kb": 712
+    }
+  },
+  {
+    "id": "mustang_gt",
+    "name": "Ford Mustang GT (S550)",
+    "width": 2.078,
+    "height": 1.333,
+    "length": 4.784,
+    "wheelbase": 2.661,
+    "trackWidth": 0.925,
+    "wheelRadius": 0.441,
+    "wheels": {
+      "FL": {
+        "center": [
+          0.46167830309332203,
+          0.4398200809955597,
+          1.2208755314350128
+        ],
+        "radius": 0.4398200809955597
+      },
+      "FR": {
+        "center": [
+          -0.4630783132606666,
+          0.4398200809955597,
+          1.2208755314350128
+        ],
+        "radius": 0.4398200809955597
+      },
+      "RL": {
+        "center": [
+          0.5622669830918312,
+          0.44126999378204373,
+          -1.4404789507389069
+        ],
+        "radius": 0.4412699937820432
+      },
+      "RR": {
+        "center": [
+          -0.5606129616498947,
+          0.44126999378204373,
+          -1.4404789507389069
+        ],
+        "radius": 0.4412699937820432
+      }
+    },
+    "caliperDefaultHex": "#dc2626",
+    "credits": {
+      "author": "Mona x Supercars (https://sketchfab.com/Car2022)",
+      "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+      "source": "https://sketchfab.com/3d-models/2015-ford-mustang-gt-s550-0382a22e782c4a9e8c0dc0f0dc587103",
+      "title": "2015 Ford Mustang GT (S550)"
+    },
+    "lod0": {
+      "file": "assets/cars/mustang_gt.glb",
+      "tris": 58847,
+      "kb": 2031
+    },
+    "lod1": {
+      "file": "assets/cars/mustang_gt_lod1.glb",
+      "tris": 26052,
+      "kb": 910
+    }
+  },
+  {
+    "id": "mclaren_p1",
+    "name": "McLaren P1",
+    "width": 2.144,
+    "height": 1.188,
+    "length": 4.588,
+    "wheelbase": 2.669,
+    "trackWidth": 1.645,
+    "wheelRadius": 0.336,
+    "wheels": {
+      "FL": {
+        "center": [
+          0.8227037787437439,
+          0.3248562216758728,
+          1.2031314671039581
+        ],
+        "radius": 0.3248562216758728
+      },
+      "FR": {
+        "center": [
+          -0.8227039277553558,
+          0.3248562216758728,
+          1.2031314671039581
+        ],
+        "radius": 0.3248562216758728
+      },
+      "RL": {
+        "center": [
+          0.7929343581199646,
+          0.35053344757761806,
+          -1.4659640192985535
+        ],
+        "radius": 0.34729818312916905
+      },
+      "RR": {
+        "center": [
+          -0.792933851480484,
+          0.35053344757761806,
+          -1.4659640192985535
+        ],
+        "radius": 0.34729818312916905
+      }
+    },
+    "caliperDefaultHex": "#f59e0b",
+    "credits": {
+      "author": "vecarz (https://sketchfab.com/heynic)",
+      "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+      "source": "https://sketchfab.com/3d-models/mclaren-p1-wwwvecarzcom-adae2edc721e4ce7b31c1d06a581e30a",
+      "title": "Mclaren P1 | www.vecarz.com"
+    },
+    "lod0": {
+      "file": "assets/cars/mclaren_p1.glb",
+      "tris": 68867,
+      "kb": 1647
+    },
+    "lod1": {
+      "file": "assets/cars/mclaren_p1_lod1.glb",
+      "tris": 22072,
+      "kb": 854
+    }
+  }
+]

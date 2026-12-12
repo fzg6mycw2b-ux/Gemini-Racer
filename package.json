@@ -1,0 +1,26 @@
+{
+  "name": "gemini-racer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Flagship mobile-first 3D WebGL2 racing showcase featuring the Alfa Romeo Giulia Quadrifoglio.",
+  "scripts": {
+    "vendor": "node tools/vendor-three.mjs",
+    "fetch:env": "node tools/fetch-polyhaven.mjs",
+    "build:cars": "node tools/process-cars.mjs",
+    "build:foliage": "node tools/generate-foliage.mjs",
+    "build:assets": "npm run vendor && npm run fetch:env && npm run build:cars && npm run build:foliage",
+    "test:physics": "node tools/test-physics.mjs",
+    "serve": "python3 -m http.server 8080 --bind 127.0.0.1"
+  },
+  "devDependencies": {
+    "@dgreenheck/ez-tree": "^1.1.0",
+    "@gltf-transform/core": "^4.0.0",
+    "@gltf-transform/extensions": "^4.0.0",
+    "@gltf-transform/functions": "^4.0.0",
+    "draco3dgltf": "^1.5.7",
+    "meshoptimizer": "^0.22.0",
+    "sharp": "^0.35.6",
+    "three": "0.187.0"
+  }
+}
