@@ -2,8 +2,8 @@
 
 ## Photoscanned Environment Assets (CC0 1.0 Public Domain)
 All HDRI skies, PBR surface texture sets, and 3D environmental scans are sourced from **[Poly Haven](https://polyhaven.com/)** under the **CC0 1.0 Universal** license:
-- **HDRIs:** `venice_sunset`, `shanghai_bund`
-- **PBR Texture Sets:** `asphalt_track`, `asphalt_02`, `concrete_layers_02`, `cracked_concrete_wall`, `rock_face_03`, `marble_cliff_01`, `aerial_grass_rock`, `coast_sand_rocks_02`, `bark_brown_02`, `clay_roof_tiles`, `painted_plaster_wall`, `rustic_stone_wall_02`, `concrete_pavement_02`, `cobblestone_floor_08`
+- **HDRIs:** `kloofendal_48d_partly_cloudy_puresky`, `shanghai_bund`
+- **PBR Texture Sets:** `asphalt_track`, `asphalt_02`, `concrete_layers_02`, `cracked_concrete_wall`, `marble_cliff_01`, `leafy_grass`, `coast_sand_rocks_02`, `bark_brown_02`, `clay_roof_tiles`, `painted_plaster_wall`, `rustic_stone_wall_02`, `concrete_pavement_02`, `cobblestone_floor_08`
 - **3D Scans:** `coastal_cliff_04`, `coast_rocks_01`, `boulder_01`, `namaqualand_boulder_02`, `concrete_road_barrier`, `concrete_road_barrier_02`, `street_lamp_01`, `street_lamp_02`, `exterior_aircon_unit`, `shrub_sorrel_01`, `grass_bermuda_01`
 
 ## 3D Vehicle Models

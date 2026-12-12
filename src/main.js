@@ -4,7 +4,7 @@ import { AssetManager, disposeHierarchy } from './assets.js';
 import { buildCoastalTrack } from './tracks/coastalTrack.js';
 import { buildNightTrack } from './tracks/nightTrack.js';
 import { getStartingGridSlots } from './tracks/trackBuilder.js';
-import { CAR_CATALOG, CarRig, getCarSpec } from './cars.js';
+import { CAR_CATALOG, CarRig } from './cars.js';
 import { PHYSICS_TUNING, VehiclePhysics, resolveCarCollisions } from './physics.js';
 import { TrackSpeedProfile, AIDriver } from './ai.js';
 import { TireVFX } from './vfx.js';
@@ -14,13 +14,53 @@ import { BestLapGhost, SessionMode, formatLapTime } from './modes.js';
 import { InputController } from './input.js';
 
 const CAMERA_MODES = ['CHASE', 'FAR', 'HOOD', 'BUMPER'];
+const SETTINGS_KEY = 'gemini_racer_settings_v2';
+
+function loadUserSettings() {
+  const defaults = {
+    steeringSensitivity: 'normal',
+    graphicsQuality: 'auto',
+    musicEnabled: true,
+    sfxEnabled: true,
+  };
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw);
+    return {
+      steeringSensitivity: ['low', 'normal', 'sharp'].includes(parsed.steeringSensitivity)
+        ? parsed.steeringSensitivity
+        : 'normal',
+      graphicsQuality: ['performance', 'auto', 'high'].includes(parsed.graphicsQuality)
+        ? parsed.graphicsQuality
+        : 'auto',
+      musicEnabled: parsed.musicEnabled !== false,
+      sfxEnabled: parsed.sfxEnabled !== false,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+function saveUserSettings(settings) {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore storage unavailability
+  }
+}
 
 class GeminiRacerApp {
   constructor() {
+    this.settings = loadUserSettings();
     this.canvas = document.getElementById('game-canvas');
-    this.gameRenderer = new GameRenderer(this.canvas);
+    this.gameRenderer = new GameRenderer(this.canvas, this.settings.graphicsQuality);
     this.assets = new AssetManager(this.gameRenderer.renderer);
     this.audio = new RacingAudioEngine();
+    this.audio.setMusicEnabled(this.settings.musicEnabled);
+    this.audio.setSfxEnabled(this.settings.sfxEnabled);
+    this.audio.onStateChange = () => this._refreshAudioStatusUI();
+
     this.input = new InputController();
     this.showroomCam = new ShowroomCamera(this.gameRenderer.camera, this.canvas);
     this.vfx = new TireVFX(this.gameRenderer.renderer, this.gameRenderer.scene, this.gameRenderer.camera);
@@ -29,7 +69,7 @@ class GeminiRacerApp {
     this.appState = 'loading'; // 'loading' | 'showroom' | 'playing' | 'paused'
     this.activeTrackId = 'coastal';
     this.activeTrack = null;
-    this.selectedCarIndex = 0; // Alfa Romeo Giulia Quadrifoglio default hero!
+    this.selectedCarIndex = 0; // Alfa Romeo Giulia Quadrifoglio hero default
     this.paintIndices = CAR_CATALOG.map((c) => c.defaultPaintIndex);
     this.cameraModeIndex = 0;
 
@@ -45,10 +85,18 @@ class GeminiRacerApp {
     this.session = null;
     this.ghost = null;
 
-    // Camera dynamics
+    // Pre-allocated scratch math objects (zero per-frame GC pressure on iPhone Safari!)
     this.camPos = new THREE.Vector3();
     this.camLook = new THREE.Vector3();
     this.camTrauma = 0;
+    this._tmpFwd = new THREE.Vector3();
+    this._tmpNoseFwd = new THREE.Vector3();
+    this._tmpRight = new THREE.Vector3();
+    this._tmpDesiredPos = new THREE.Vector3();
+    this._tmpDesiredLook = new THREE.Vector3();
+    this._tmpBasis = new THREE.Matrix4();
+    this._tmpShadowFwd = new THREE.Vector3(0, 0, 1);
+    this._tmpCamRight = new THREE.Vector3();
 
     // Fixed-timestep 120 Hz accumulator
     this.fixedDt = 1 / PHYSICS_TUNING.FIXED_HZ;
@@ -61,9 +109,19 @@ class GeminiRacerApp {
 
     this._bindUI();
     this._bindInputCallbacks();
-    window.addEventListener('resize', () => this.gameRenderer.resize(window.innerWidth, window.innerHeight));
+    this._syncSettingsUI();
+    this._refreshAudioStatusUI();
 
-    // Expose clean deterministic audit/debug interface
+    const handleResize = () => {
+      const w = window.visualViewport ? window.visualViewport.width : window.innerWidth;
+      const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      this.gameRenderer.resize(w, h);
+    };
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', () => setTimeout(handleResize, 120));
+
+    // Deterministic audit/debug interface
+    this.auditFreeze = !!window.__AUDIT_FREEZE__;
     window.__GEMINI_RACER__ = this;
   }
 
@@ -82,16 +140,71 @@ class GeminiRacerApp {
       el.classList.remove('hidden', 'fade-out');
     } else {
       el.classList.add('fade-out');
-      setTimeout(() => el.classList.add('hidden'), 460);
+      setTimeout(() => el.classList.add('hidden'), 440);
+    }
+  }
+
+  _refreshAudioStatusUI() {
+    const btn = this._el('btn-audio-status');
+    const icon = this._el('audio-pill-icon');
+    const txt = this._el('audio-pill-text');
+    if (!btn || !icon || !txt) return;
+
+    const mutedAll = this.audio.muted || (!this.audio.musicEnabled && !this.audio.sfxEnabled);
+    if (mutedAll) {
+      btn.classList.remove('audio-live');
+      btn.classList.add('audio-muted');
+      icon.textContent = '🔇';
+      txt.textContent = 'MUTED';
+    } else if (this.audio.isRunning()) {
+      btn.classList.add('audio-live');
+      btn.classList.remove('audio-muted');
+      icon.textContent = '♪';
+      txt.textContent = this.audio.musicEnabled ? 'SOUND ON' : 'SFX ON';
+    } else {
+      btn.classList.remove('audio-live', 'audio-muted');
+      icon.textContent = '♪';
+      txt.textContent = 'TAP AUDIO';
+    }
+  }
+
+  _syncSettingsUI() {
+    document.querySelectorAll('#setting-steer-group .seg-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.steer === this.settings.steeringSensitivity);
+    });
+    document.querySelectorAll('#setting-quality-group .seg-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.quality === this.settings.graphicsQuality);
+    });
+    const mBtn = this._el('btn-toggle-music');
+    const sBtn = this._el('btn-toggle-sfx');
+    if (mBtn) {
+      mBtn.classList.toggle('active', this.settings.musicEnabled);
+      mBtn.textContent = `MUSIC: ${this.settings.musicEnabled ? 'ON' : 'OFF'}`;
+    }
+    if (sBtn) {
+      sBtn.classList.toggle('active', this.settings.sfxEnabled);
+      sBtn.textContent = `ENGINE/SFX: ${this.settings.sfxEnabled ? 'ON' : 'OFF'}`;
     }
   }
 
   _bindUI() {
-    this._el('btn-track-coastal').addEventListener('click', () => this.switchTrack('coastal'));
-    this._el('btn-track-night').addEventListener('click', () => this.switchTrack('night'));
+    this._el('btn-track-coastal').addEventListener('click', () => {
+      this.audio.unlock();
+      this.switchTrack('coastal');
+    });
+    this._el('btn-track-night').addEventListener('click', () => {
+      this.audio.unlock();
+      this.switchTrack('night');
+    });
 
-    this._el('btn-car-prev').addEventListener('click', () => this.selectCar(this.selectedCarIndex - 1));
-    this._el('btn-car-next').addEventListener('click', () => this.selectCar(this.selectedCarIndex + 1));
+    this._el('btn-car-prev').addEventListener('click', () => {
+      this.audio.unlock();
+      this.selectCar(this.selectedCarIndex - 1);
+    });
+    this._el('btn-car-next').addEventListener('click', () => {
+      this.audio.unlock();
+      this.selectCar(this.selectedCarIndex + 1);
+    });
 
     this._el('btn-start-race').addEventListener('click', () => {
       this.audio.unlock();
@@ -102,10 +215,19 @@ class GeminiRacerApp {
       this.startSession('freerun');
     });
 
-    this._el('btn-mute-showroom').addEventListener('click', () => {
+    this._el('btn-audio-status').addEventListener('click', () => {
+      if (!this.audio.isRunning()) {
+        this.audio.setMuted(false);
+        this.audio.unlock();
+      } else {
+        this.audio.setMuted(!this.audio.muted);
+      }
+      this._refreshAudioStatusUI();
+    });
+
+    this._el('btn-dismiss-portrait')?.addEventListener('click', () => {
       this.audio.unlock();
-      this.audio.setMuted(!this.audio.muted);
-      this._el('btn-mute-showroom').textContent = this.audio.muted ? '🔇' : '🔊';
+      this._el('portrait-overlay')?.classList.add('dismissed');
     });
 
     this._el('btn-cam').addEventListener('click', () => this.cycleCamera());
@@ -119,6 +241,45 @@ class GeminiRacerApp {
     });
     this._el('btn-modal-showroom').addEventListener('click', () => this.returnToShowroom());
 
+    // Pause Menu Settings: Steering Sensitivity, Graphics Quality, Music & SFX Toggles
+    document.querySelectorAll('#setting-steer-group .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.dataset.steer;
+        this.settings.steeringSensitivity = val;
+        if (this.playerVehicle) this.playerVehicle.setSteeringSensitivity(val);
+        saveUserSettings(this.settings);
+        this._syncSettingsUI();
+      });
+    });
+
+    document.querySelectorAll('#setting-quality-group .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.dataset.quality;
+        this.settings.graphicsQuality = val;
+        this.gameRenderer.setQualityTier(val);
+        saveUserSettings(this.settings);
+        this._syncSettingsUI();
+      });
+    });
+
+    this._el('btn-toggle-music')?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.settings.musicEnabled = !this.settings.musicEnabled;
+      this.audio.setMusicEnabled(this.settings.musicEnabled);
+      saveUserSettings(this.settings);
+      this._syncSettingsUI();
+      this._refreshAudioStatusUI();
+    });
+
+    this._el('btn-toggle-sfx')?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.settings.sfxEnabled = !this.settings.sfxEnabled;
+      this.audio.setSfxEnabled(this.settings.sfxEnabled);
+      saveUserSettings(this.settings);
+      this._syncSettingsUI();
+      this._refreshAudioStatusUI();
+    });
+
     this.input.bindTouchDOM({
       steerPad: this._el('steer-pad'),
       btnLeft: this._el('btn-steer-left'),
@@ -128,12 +289,20 @@ class GeminiRacerApp {
       btnDrift: this._el('btn-drift'),
     });
 
-    // Unlock audio cleanly on any first touch anywhere
-    const unlockOnce = () => {
+    // Bulletproof iOS Safari audio unlock on the earliest valid user gesture (touchstart/touchend/pointerdown/click)
+    const unlockGesture = () => {
       this.audio.unlock();
-      window.removeEventListener('pointerdown', unlockOnce);
+      if (this.audio.isRunning()) {
+        window.removeEventListener('touchstart', unlockGesture);
+        window.removeEventListener('touchend', unlockGesture);
+        window.removeEventListener('pointerdown', unlockGesture);
+        window.removeEventListener('click', unlockGesture);
+      }
     };
-    window.addEventListener('pointerdown', unlockOnce, { passive: true });
+    window.addEventListener('touchstart', unlockGesture, { passive: true });
+    window.addEventListener('touchend', unlockGesture, { passive: true });
+    window.addEventListener('pointerdown', unlockGesture, { passive: true });
+    window.addEventListener('click', unlockGesture, { passive: true });
   }
 
   _bindInputCallbacks() {
@@ -166,12 +335,13 @@ class GeminiRacerApp {
     this._el('hud-ui').classList.add('hidden');
     this._el('modal-overlay').classList.add('hidden');
 
-    // Cleanly dispose previous track & vehicles
+    // Cleanly dispose previous track geometry, textures & HDRI VRAM so iPhone Safari stays rock-solid!
     this._clearCars();
     this.vfx.clear();
     if (this.activeTrack) {
       this.gameRenderer.scene.remove(this.activeTrack.root);
       disposeHierarchy(this.activeTrack.root);
+      this.assets.disposeTrackCaches();
       this.activeTrack = null;
     }
 
@@ -179,7 +349,12 @@ class GeminiRacerApp {
     this._el('btn-track-coastal').classList.toggle('active', trackId === 'coastal');
     this._el('btn-track-night').classList.toggle('active', trackId === 'night');
 
-    this._setLoading(36, trackId === 'coastal' ? "Streaming Amalfi Coast HDRI & Foliage…" : 'Streaming Night Street HDRI & Wet Puddles…');
+    this._setLoading(
+      36,
+      trackId === 'coastal'
+        ? 'Streaming Sunlit Amalfi HDRI, Cliffs & Lush Groves…'
+        : 'Streaming Night Street HDRI & Wet Puddles…'
+    );
     this.activeTrack =
       trackId === 'coastal'
         ? await buildCoastalTrack(this.assets, this.gameRenderer)
@@ -195,11 +370,12 @@ class GeminiRacerApp {
     this._setLoading(90, 'Warming Up WebGL2 Shaders…');
     this.showroomCam.setEnabled(true);
     this.showroomCam.update(0.016);
-    this.gameRenderer.updateShadowFocus(this.playerVehicle.pos, new THREE.Vector3(0, 0, 1));
+    this.gameRenderer.updateShadowFocus(this.playerVehicle.pos, this._tmpShadowFwd.set(0, 0, 1));
     await this.gameRenderer.warmUpShaders();
 
     this._setLoading(100, 'Ready');
     this.appState = 'showroom';
+    this.audio.setMusicMode('showroom');
     this._refreshShowroomUI();
     this._el('showroom-ui').classList.remove('hidden');
     this._showLoading(false);
@@ -228,11 +404,13 @@ class GeminiRacerApp {
     swatchBox.innerHTML = '';
     spec.paints.forEach((p, idx) => {
       const btn = document.createElement('button');
+      btn.type = 'button';
       btn.className = `paint-swatch${idx === pIdx ? ' active' : ''}`;
       btn.style.background = p.hex;
       btn.title = p.name;
       btn.setAttribute('aria-label', p.name);
       btn.addEventListener('click', () => {
+        this.audio.unlock();
         this.paintIndices[this.selectedCarIndex] = idx;
         if (this.playerRig) this.playerRig.applyPaint(idx);
         this._refreshShowroomUI();
@@ -266,6 +444,7 @@ class GeminiRacerApp {
     const gltf1 = loadLod1 ? await this.assets.loadGLB(`./${manifestEntry.lod1.file}`) : null;
     const rig = new CarRig(spec, manifestEntry, gltf0, gltf1, { isPlayer, paintIndex });
     const phys = new VehiclePhysics(spec, manifestEntry, { isPlayer });
+    if (isPlayer) phys.setSteeringSensitivity(this.settings.steeringSensitivity);
     rig.setHeadlights(this.activeTrackId === 'night');
     this.carEntitiesGroup.add(rig.root);
     return { rig, phys, gltf0 };
@@ -280,9 +459,7 @@ class GeminiRacerApp {
     this.playerVehicle = phys;
     this.allVehicles = [phys];
 
-    // Place hero car proudly in uninterrupted golden/neon light cleanly ahead of the start/finish gantry
     phys.placeOnTrack(this.activeTrack.spline, 26, 0);
-    // Subtle showroom steering angle showing off front wheels & yellow brake calipers
     phys.visualSteerAngle = 0.24;
     this._syncRigPose(phys, rig, 1.0);
     this.showroomCam.setAnchor(phys.pos, phys.heading);
@@ -315,12 +492,10 @@ class GeminiRacerApp {
     this.allVehicles = [this.playerVehicle];
 
     if (mode === 'race') {
-      // Pick 4 distinct studio rival cars from the roster (prioritizing GT3 RS, Huracan, CT5-V BW, GT-R R35)
       const rivals = CAR_CATALOG.filter((c) => c.id !== playerSpec.id).slice(0, 4);
       const profile = new TrackSpeedProfile(this.activeTrack.spline, this.activeTrack.isWet);
       const paceTiers = [0.96, 0.93, 0.90, 0.87];
 
-      // Place player P5 on staggered grid for thrilling overtakes; AI rivals P1..P4 ahead
       this.playerVehicle.placeOnTrack(this.activeTrack.spline, slots[4].s, slots[4].lateral);
       for (let i = 0; i < rivals.length; i++) {
         this._setLoading(50 + i * 10, `Loading Rival: ${rivals[i].name}…`);
@@ -340,7 +515,6 @@ class GeminiRacerApp {
         this.allVehicles.push(aiEnt.phys);
       }
     } else {
-      // Free Run / Time Trial: rolling pole launch + Best-Lap Ghost Car!
       this.playerVehicle.placeOnTrack(this.activeTrack.spline, slots[0].s, 0);
       this.ghost = new BestLapGhost(this.activeTrackId, playerSpec.id);
       this.ghost.attachGhostMesh(this.gameRenderer.scene, playerEnt.gltf0.scene);
@@ -351,13 +525,13 @@ class GeminiRacerApp {
       this.session.bestLapTime = this.ghost.bestLapSec;
     }
 
-    // Sync initial poses & snap driving camera behind player car
     this._syncRigPose(this.playerVehicle, this.playerRig, 1.0);
     for (let i = 0; i < this.aiVehicles.length; i++) {
       this._syncRigPose(this.aiVehicles[i], this.aiRigs[i], 1.0);
     }
     this._snapDrivingCamera();
     this.audio.setEngineVoice(playerSpec.engineVoice);
+    this.audio.setMusicMode('race');
 
     this._setLoading(94, 'Compiling Shaders…');
     await this.gameRenderer.warmUpShaders();
@@ -376,6 +550,7 @@ class GeminiRacerApp {
     await this._spawnShowroomHeroCar();
     this.showroomCam.setEnabled(true);
     this.appState = 'showroom';
+    this.audio.setMusicMode('showroom');
     this._refreshShowroomUI();
     this._el('showroom-ui').classList.remove('hidden');
   }
@@ -398,13 +573,17 @@ class GeminiRacerApp {
     if (pauseNow) {
       this.appState = 'paused';
       this.input.resetTouch();
+      this.audio.setMusicMode('paused');
+      this._syncSettingsUI();
       this._el('modal-kicker').textContent = 'SESSION PAUSED';
       this._el('modal-title').textContent = this.activeTrack.name.toUpperCase();
       this._el('modal-results').classList.add('hidden');
+      this._el('modal-settings').classList.remove('hidden');
       this._el('btn-modal-resume').classList.remove('hidden');
       this._el('modal-overlay').classList.remove('hidden');
     } else {
       this.appState = 'playing';
+      this.audio.setMusicMode('race');
       this._el('modal-overlay').classList.add('hidden');
       this.lastFrameTime = performance.now();
     }
@@ -412,19 +591,23 @@ class GeminiRacerApp {
 
   _showFinishModal() {
     this.input.resetTouch();
+    this.audio.setMusicMode('showroom');
     const resBox = this._el('modal-results');
     resBox.innerHTML = '';
     this.session.standings.forEach((v, idx) => {
       const row = document.createElement('div');
       row.className = `result-row${v.isPlayer ? ' player' : ''}`;
       const label = v.isPlayer ? `P${idx + 1}  ${v.spec.name} (YOU)` : `P${idx + 1}  ${v.spec.name}`;
-      const timeStr = v.finished ? formatLapTime(v.finishTime) : `+${Math.max(0.2, ((this.playerVehicle.totalProgress - v.totalProgress) / 48)).toFixed(2)}s`;
+      const timeStr = v.finished
+        ? formatLapTime(v.finishTime)
+        : `+${Math.max(0.2, (this.playerVehicle.totalProgress - v.totalProgress) / 48).toFixed(2)}s`;
       row.innerHTML = `<span>${label}</span><span>${timeStr}</span>`;
       resBox.appendChild(row);
     });
     this._el('modal-kicker').textContent = `FINISHED P${this.session.position} OF ${this.session.totalCars}`;
     this._el('modal-title').textContent = this.session.position === 1 ? 'VICTORY' : 'RACE COMPLETE';
     this._el('btn-modal-resume').classList.add('hidden');
+    this._el('modal-settings').classList.add('hidden');
     resBox.classList.remove('hidden');
     this._el('modal-overlay').classList.remove('hidden');
   }
@@ -433,22 +616,24 @@ class GeminiRacerApp {
     vehicle.interpolateRender(alpha);
     rig.root.position.copy(vehicle.renderPos);
 
-    // Align chassis cleanly to track camber/slope normal while applying heading yaw
+    // Zero-allocation orientation alignment to track camber/slope
     const up = vehicle.surfaceUp;
-    const fwdFlat = new THREE.Vector3(Math.sin(vehicle.renderHeading), 0, Math.cos(vehicle.renderHeading));
-    const right = new THREE.Vector3().crossVectors(up, fwdFlat).normalize();
-    const fwd = new THREE.Vector3().crossVectors(right, up).normalize();
-    const basis = new THREE.Matrix4().makeBasis(right, up, fwd);
-    rig.root.quaternion.setFromRotationMatrix(basis);
+    this._tmpNoseFwd.set(Math.sin(vehicle.renderHeading), 0, Math.cos(vehicle.renderHeading));
+    this._tmpRight.crossVectors(up, this._tmpNoseFwd).normalize();
+    this._tmpFwd.crossVectors(this._tmpRight, up).normalize();
+    this._tmpBasis.makeBasis(this._tmpRight, up, this._tmpFwd);
+    rig.root.quaternion.setFromRotationMatrix(this._tmpBasis);
 
     rig.updateVisuals(vehicle, this.gameRenderer.camera.position, this.activeTrackId === 'night');
   }
 
   _snapDrivingCamera() {
     const v = this.playerVehicle;
-    const fwd = new THREE.Vector3(Math.sin(v.heading), 0, Math.cos(v.heading));
-    this.camPos.copy(v.pos).addScaledVector(fwd, -6.2).add(new THREE.Vector3(0, 2.35, 0));
-    this.camLook.copy(v.pos).addScaledVector(fwd, 7.0).add(new THREE.Vector3(0, 1.0, 0));
+    this._tmpFwd.set(Math.sin(v.heading), 0, Math.cos(v.heading));
+    this.camPos.copy(v.pos).addScaledVector(this._tmpFwd, -6.35);
+    this.camPos.y += 2.42;
+    this.camLook.copy(v.pos).addScaledVector(this._tmpFwd, 9.2);
+    this.camLook.y += 0.38;
   }
 
   _updateDrivingCamera(dt) {
@@ -456,57 +641,63 @@ class GeminiRacerApp {
     const mode = CAMERA_MODES[this.cameraModeIndex];
     const cam = this.gameRenderer.camera;
 
-    // Follow blended travel/heading direction during drifts so you see the car's dramatic sideways angle!
     const followYaw =
       v.driftState !== 'GRIP' && v.speed > 10
         ? v.velHeading + Math.sin(v.slipAngle) * 0.24
         : v.renderHeading;
-    const fwd = new THREE.Vector3(Math.sin(followYaw), 0, Math.cos(followYaw));
-    const noseFwd = new THREE.Vector3(Math.sin(v.renderHeading), 0, Math.cos(v.renderHeading));
-    const speedRatio = THREE.MathUtils.clamp(v.speed / 78, 0, 1);
+    this._tmpFwd.set(Math.sin(followYaw), 0, Math.cos(followYaw));
+    this._tmpNoseFwd.set(Math.sin(v.renderHeading), 0, Math.cos(v.renderHeading));
+    const speedRatio = THREE.MathUtils.clamp(v.speed / 76, 0, 1);
 
-    let desiredPos, desiredLook, targetFov;
+    let targetFov;
     if (mode === 'CHASE') {
-      desiredPos = v.renderPos.clone().addScaledVector(fwd, -(5.55 + speedRatio * 0.75)).add(new THREE.Vector3(0, 2.05, 0));
-      desiredLook = v.renderPos.clone().addScaledVector(fwd, 7.5).add(new THREE.Vector3(0, 1.08, 0));
-      targetFov = 56 + speedRatio * 13;
+      // Balanced AAA chase framing: lifts rear diffuser & tires cleanly above bottom iPhone telemetry pill
+      this._tmpDesiredPos.copy(v.renderPos).addScaledVector(this._tmpFwd, -(6.35 + speedRatio * 0.80));
+      this._tmpDesiredPos.y += 2.42 - speedRatio * 0.10;
+      this._tmpDesiredLook.copy(v.renderPos).addScaledVector(this._tmpFwd, 9.2);
+      this._tmpDesiredLook.y += 0.38;
+      targetFov = 54 + speedRatio * 14;
     } else if (mode === 'FAR') {
-      desiredPos = v.renderPos.clone().addScaledVector(fwd, -(7.6 + speedRatio * 0.9)).add(new THREE.Vector3(0, 2.95, 0));
-      desiredLook = v.renderPos.clone().addScaledVector(fwd, 9.0).add(new THREE.Vector3(0, 1.15, 0));
-      targetFov = 58 + speedRatio * 12;
+      this._tmpDesiredPos.copy(v.renderPos).addScaledVector(this._tmpFwd, -(7.7 + speedRatio * 0.95));
+      this._tmpDesiredPos.y += 3.05;
+      this._tmpDesiredLook.copy(v.renderPos).addScaledVector(this._tmpFwd, 9.2);
+      this._tmpDesiredLook.y += 1.25;
+      targetFov = 56 + speedRatio * 13;
     } else if (mode === 'HOOD') {
-      desiredPos = v.renderPos.clone().addScaledVector(noseFwd, 0.65).add(new THREE.Vector3(0, v.meta.height * 0.86, 0));
-      desiredLook = desiredPos.clone().addScaledVector(noseFwd, 24).add(new THREE.Vector3(0, -0.3, 0));
-      targetFov = 64 + speedRatio * 11;
+      this._tmpDesiredPos.copy(v.renderPos).addScaledVector(this._tmpNoseFwd, 0.65);
+      this._tmpDesiredPos.y += v.meta.height * 0.86;
+      this._tmpDesiredLook.copy(this._tmpDesiredPos).addScaledVector(this._tmpNoseFwd, 24);
+      this._tmpDesiredLook.y -= 0.3;
+      targetFov = 64 + speedRatio * 12;
     } else {
-      // BUMPER
-      desiredPos = v.renderPos.clone().addScaledVector(noseFwd, v.meta.length * 0.46).add(new THREE.Vector3(0, 0.62, 0));
-      desiredLook = desiredPos.clone().addScaledVector(noseFwd, 28).add(new THREE.Vector3(0, -0.1, 0));
+      this._tmpDesiredPos.copy(v.renderPos).addScaledVector(this._tmpNoseFwd, v.meta.length * 0.46);
+      this._tmpDesiredPos.y += 0.62;
+      this._tmpDesiredLook.copy(this._tmpDesiredPos).addScaledVector(this._tmpNoseFwd, 28);
+      this._tmpDesiredLook.y -= 0.1;
       targetFov = 68 + speedRatio * 12;
     }
 
     if (mode === 'HOOD' || mode === 'BUMPER') {
-      this.camPos.copy(desiredPos);
-      this.camLook.copy(desiredLook);
+      this.camPos.copy(this._tmpDesiredPos);
+      this.camLook.copy(this._tmpDesiredLook);
     } else {
       const posSmooth = 1 - Math.exp(-10.5 * dt);
       const lookSmooth = 1 - Math.exp(-13.5 * dt);
-      this.camPos.lerp(desiredPos, posSmooth);
-      this.camLook.lerp(desiredLook, lookSmooth);
+      this.camPos.lerp(this._tmpDesiredPos, posSmooth);
+      this.camLook.lerp(this._tmpDesiredLook, lookSmooth);
     }
 
-    // Trauma-based camera shake on impacts & 3D kerbs
     if (v.impactImpulse > 0.1) this.camTrauma = Math.min(1.0, this.camTrauma + v.impactImpulse * 0.85);
-    if (v.onKerb && v.speed > 10) this.camTrauma = Math.max(this.camTrauma, 0.18);
+    if (v.onKerb && v.speed > 10) this.camTrauma = Math.max(this.camTrauma, 0.16);
     this.camTrauma = Math.max(0, this.camTrauma - dt * 2.4);
-    const shake = this.camTrauma * this.camTrauma * 0.24;
+    const shake = this.camTrauma * this.camTrauma * 0.22;
 
     cam.position.set(
       this.camPos.x + (Math.random() - 0.5) * shake,
       this.camPos.y + (Math.random() - 0.5) * shake * 0.8,
       this.camPos.z + (Math.random() - 0.5) * shake
     );
-    cam.fov += (targetFov - cam.fov) * Math.min(1, 7 * dt);
+    cam.fov += (targetFov - cam.fov) * Math.min(1, 7.5 * dt);
     cam.updateProjectionMatrix();
     cam.lookAt(this.camLook);
   }
@@ -536,7 +727,6 @@ class GeminiRacerApp {
     const offY = (H - (b.maxZ - b.minZ) * scale) * 0.5;
     const toMap = (x, z) => [offX + (x - b.minX) * scale, offY + (z - b.minZ) * scale];
 
-    // Circuit loop line
     ctx.beginPath();
     const smps = this.activeTrack.spline.samples;
     for (let i = 0; i < smps.length; i += 6) {
@@ -545,11 +735,10 @@ class GeminiRacerApp {
       else ctx.lineTo(mx, my);
     }
     ctx.closePath();
-    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.48)';
     ctx.lineWidth = 4;
     ctx.stroke();
 
-    // AI car dots
     for (const ai of this.aiVehicles) {
       const [mx, my] = toMap(ai.pos.x, ai.pos.z);
       ctx.fillStyle = '#38bdf8';
@@ -558,7 +747,6 @@ class GeminiRacerApp {
       ctx.fill();
     }
 
-    // Player crimson arrow/dot
     if (this.playerVehicle) {
       const [px, py] = toMap(this.playerVehicle.pos.x, this.playerVehicle.pos.z);
       ctx.fillStyle = '#ff2436';
@@ -576,15 +764,14 @@ class GeminiRacerApp {
     const s = this.session;
     if (!v || !s) return;
 
-    // Speed, Gear, Tachometer Arc
     this._el('hud-speed').textContent = Math.round(v.getSpeedKmh());
     this._el('hud-gear').textContent = v.gear === -1 ? 'R' : String(v.gear);
     const rpmNorm = THREE.MathUtils.clamp((v.rpm - v.spec.idleRpm) / (v.spec.redlineRpm - v.spec.idleRpm), 0, 1);
-    const arc = this._el('tach-arc');
-    arc.style.strokeDashoffset = (289 * (1 - rpmNorm)).toFixed(1);
-    arc.style.stroke = rpmNorm > 0.88 ? '#ef4444' : rpmNorm > 0.72 ? '#f59e0b' : '#f5f5f4';
+    const fill = this._el('tach-fill');
+    if (fill) {
+      fill.style.width = `${Math.max(4, rpmNorm * 100).toFixed(1)}%`;
+    }
 
-    // Top-left stat (Position in Race, Drift Score in Free Run)
     if (s.mode === 'race') {
       this._el('hud-stat-label').textContent = 'POSITION';
       this._el('hud-stat-value').innerHTML = `${s.position}<span class="hud-slash">/${s.totalCars}</span>`;
@@ -599,7 +786,6 @@ class GeminiRacerApp {
     this._el('hud-time').textContent = formatLapTime(s.currentLapTime);
     this._el('hud-best').textContent = formatLapTime(s.bestLapTime);
 
-    // Live Drift Scoring Banner
     const driftEl = this._el('drift-banner');
     if (s.drift.isDrifting && s.drift.activePoints > 15) {
       driftEl.classList.remove('hidden');
@@ -619,7 +805,6 @@ class GeminiRacerApp {
       flashEl.classList.add('hidden');
     }
 
-    // Countdown
     const cdEl = this._el('countdown-banner');
     if (countdownText) {
       cdEl.classList.remove('hidden');
@@ -649,7 +834,7 @@ class GeminiRacerApp {
     if (this.appState === 'showroom' && this.activeTrack && this.playerVehicle) {
       this.activeTrack.update(dt, this.elapsed, this.playerVehicle.pos);
       this.showroomCam.update(dt);
-      this.gameRenderer.updateShadowFocus(this.playerVehicle.pos, new THREE.Vector3(0, 0, 1));
+      this.gameRenderer.updateShadowFocus(this.playerVehicle.pos, this._tmpShadowFwd.set(0, 0, 1));
       this.audio.update(dt, this.playerVehicle, null, this.gameRenderer.camera.position, null, false);
       this.gameRenderer.render();
       return;
@@ -662,7 +847,6 @@ class GeminiRacerApp {
         ? this.input.read()
         : { steer: 0, throttle: this.input.read().throttle * 0.45, brake: 1, handbrake: 0, noReverse: true };
 
-      // 120 Hz fixed-timestep simulation loop with render interpolation
       this.accumulator += dt;
       let steps = 0;
       while (this.accumulator >= this.fixedDt && steps < 6) {
@@ -684,14 +868,13 @@ class GeminiRacerApp {
 
       const alpha = THREE.MathUtils.clamp(this.accumulator / this.fixedDt, 0, 1);
 
-      // Sync visual car rigs, wheel steer/spin, brake lights, and emit skid marks + smoke!
       this._syncRigPose(this.playerVehicle, this.playerRig, alpha);
       this.playerRig.root.updateMatrixWorld(true);
-      const pRight = new THREE.Vector3(Math.cos(this.playerVehicle.renderHeading), 0, -Math.sin(this.playerVehicle.renderHeading));
+      this._tmpRight.set(Math.cos(this.playerVehicle.renderHeading), 0, -Math.sin(this.playerVehicle.renderHeading));
       this.vfx.emitSkidAndSmoke(
         'player',
         this.playerRig.getWheelWorldPositions(),
-        pRight,
+        this._tmpRight,
         this.playerVehicle.rearSlipIntensity,
         this.playerVehicle.frontSlipIntensity,
         this.playerVehicle.speed,
@@ -702,11 +885,11 @@ class GeminiRacerApp {
         this._syncRigPose(this.aiVehicles[i], this.aiRigs[i], alpha);
         if (this.aiVehicles[i].rearSlipIntensity > 0.3) {
           this.aiRigs[i].root.updateMatrixWorld(true);
-          const ar = new THREE.Vector3(Math.cos(this.aiVehicles[i].renderHeading), 0, -Math.sin(this.aiVehicles[i].renderHeading));
+          this._tmpRight.set(Math.cos(this.aiVehicles[i].renderHeading), 0, -Math.sin(this.aiVehicles[i].renderHeading));
           this.vfx.emitSkidAndSmoke(
             `ai_${i}`,
             this.aiRigs[i].getWheelWorldPositions(),
-            ar,
+            this._tmpRight,
             this.aiVehicles[i].rearSlipIntensity,
             this.aiVehicles[i].frontSlipIntensity,
             this.aiVehicles[i].speed,
@@ -732,21 +915,21 @@ class GeminiRacerApp {
       this.activeTrack.update(dt, this.elapsed, this.playerVehicle.renderPos);
       this._updateDrivingCamera(dt);
 
-      const camFwd = new THREE.Vector3(Math.sin(this.playerVehicle.renderHeading), 0, Math.cos(this.playerVehicle.renderHeading));
-      this.gameRenderer.updateShadowFocus(this.playerVehicle.renderPos, camFwd);
+      this._tmpShadowFwd.set(Math.sin(this.playerVehicle.renderHeading), 0, Math.cos(this.playerVehicle.renderHeading));
+      this.gameRenderer.updateShadowFocus(this.playerVehicle.renderPos, this._tmpShadowFwd);
 
-      const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(this.gameRenderer.camera.quaternion);
-      this.audio.update(dt, this.playerVehicle, this.aiVehicles, this.gameRenderer.camera.position, camRight, true);
+      this._tmpCamRight.set(1, 0, 0).applyQuaternion(this.gameRenderer.camera.quaternion);
+      this.audio.update(dt, this.playerVehicle, this.aiVehicles, this.gameRenderer.camera.position, this._tmpCamRight, true);
 
       this._updateHUD(countdownText);
 
-      // Render main ACES + NaN-safe Bloom composer, then composite half-res depth-tested tire smoke!
       this.gameRenderer.render();
       this.vfx.renderComposite(this.gameRenderer.renderTarget.depthTexture);
       return;
     }
 
     if (this.appState === 'paused') {
+      this.audio.update(dt, this.playerVehicle, null, this.gameRenderer.camera.position, null, false);
       this.gameRenderer.render();
     }
   }

@@ -31,11 +31,11 @@ export const CAR_CATALOG = [
     aspiration: 'twin_turbo',
     caliperColor: '#f2b705', // Iconic Giallo Modena yellow brake calipers
     paints: [
-      { name: 'Rosso Competizione', hex: '#bd131f', metalness: 0.56, roughness: 0.13, clearcoat: 1.0 },
-      { name: 'Montecarlo Blue', hex: '#103e94', metalness: 0.62, roughness: 0.13, clearcoat: 1.0 },
-      { name: 'Verde Montreal', hex: '#007d4a', metalness: 0.60, roughness: 0.13, clearcoat: 1.0 },
-      { name: 'Trofeo White', hex: '#f0eee8', metalness: 0.22, roughness: 0.14, clearcoat: 1.0 },
-      { name: 'Vulcano Black', hex: '#1a1d24', metalness: 0.58, roughness: 0.15, clearcoat: 1.0 },
+      { name: 'Rosso Competizione', hex: '#d11524', metalness: 0.54, roughness: 0.11, clearcoat: 1.0 },
+      { name: 'Montecarlo Blue', hex: '#144ec2', metalness: 0.58, roughness: 0.11, clearcoat: 1.0 },
+      { name: 'Verde Montreal', hex: '#008c54', metalness: 0.58, roughness: 0.11, clearcoat: 1.0 },
+      { name: 'Trofeo White', hex: '#f4f2ec', metalness: 0.22, roughness: 0.12, clearcoat: 1.0 },
+      { name: 'Vulcano Black', hex: '#232833', metalness: 0.56, roughness: 0.13, clearcoat: 1.0 },
     ],
     defaultPaintIndex: 0,
   },
@@ -390,78 +390,85 @@ export class CarRig {
         if (role === 'paint') {
           // Studio-grade clearcoated metallic automotive paint preserving artist AO & normal maps
           outMat = new THREE.MeshPhysicalMaterial({
-            color: m.color ? m.color.clone() : new THREE.Color(0xbd131f),
+            color: m.color ? m.color.clone() : new THREE.Color(0xd11524),
             map: m.map || null,
             normalMap: m.normalMap || null,
             aoMap: m.aoMap || null,
-            metalness: 0.56,
+            aoMapIntensity: 0.80,
+            metalness: 0.50,
             roughness: 0.13,
             clearcoat: 1.0,
-            clearcoatRoughness: 0.04,
+            clearcoatRoughness: 0.028,
             reflectivity: 1.0,
-            envMapIntensity: 1.72,
+            envMapIntensity: 2.05,
           });
           paintMaterials.push(outMat);
         } else if (role === 'carbon') {
           outMat = new THREE.MeshPhysicalMaterial({
-            color: new THREE.Color(0x282c34),
+            color: new THREE.Color(0x2c313b),
             map: m.map || getCarbonWeaveTexture(),
             normalMap: m.normalMap || null,
-            roughness: 0.22,
-            metalness: 0.25,
-            clearcoat: 0.9,
-            clearcoatRoughness: 0.07,
-            envMapIntensity: 1.35,
+            roughness: 0.20,
+            metalness: 0.28,
+            clearcoat: 0.95,
+            clearcoatRoughness: 0.055,
+            envMapIntensity: 1.55,
           });
         } else if (role === 'caliper') {
+          const calCol = new THREE.Color(this.spec.caliperColor || '#f2b705');
           outMat = new THREE.MeshPhysicalMaterial({
-            color: new THREE.Color(this.spec.caliperColor || '#f2b705'),
-            roughness: 0.22,
-            metalness: 0.35,
-            clearcoat: 0.85,
-            clearcoatRoughness: 0.08,
-            envMapIntensity: 1.3,
+            color: calCol,
+            emissive: calCol,
+            emissiveIntensity: 0.14,
+            roughness: 0.20,
+            metalness: 0.32,
+            clearcoat: 0.92,
+            clearcoatRoughness: 0.06,
+            envMapIntensity: 1.5,
           });
           caliperMaterials.push(outMat);
         } else if (role === 'glass') {
           const isHeadlightLens = /light_glass|clear_glass|outerclear/i.test(m.name || '');
           outMat = new THREE.MeshPhysicalMaterial({
-            color: new THREE.Color(isHeadlightLens ? 0xeaf2ff : 0x0b1018),
-            roughness: 0.04,
-            metalness: 0.08,
+            color: new THREE.Color(isHeadlightLens ? 0xf0f6ff : 0x0d131d),
+            roughness: 0.03,
+            metalness: 0.10,
             clearcoat: 1.0,
-            clearcoatRoughness: 0.03,
+            clearcoatRoughness: 0.025,
             transparent: true,
-            opacity: isHeadlightLens ? 0.16 : 0.56,
+            opacity: isHeadlightLens ? 0.14 : 0.62,
             depthWrite: !isHeadlightLens,
-            envMapIntensity: 1.7,
+            envMapIntensity: 1.95,
           });
         } else if (role === 'taillight') {
           outMat = new THREE.MeshPhysicalMaterial({
-            color: new THREE.Color(0xa60914),
+            color: new THREE.Color(0xb80b18),
             map: m.map || null,
             emissive: new THREE.Color(0xff1422),
             emissiveIntensity: 0.72,
-            roughness: 0.1,
+            roughness: 0.08,
             metalness: 0.1,
             clearcoat: 1.0,
             transparent: m.transparent,
-            opacity: m.transparent ? Math.max(0.75, m.opacity) : 1.0,
+            opacity: m.transparent ? Math.max(0.78, m.opacity) : 1.0,
           });
           brakeMaterials.push(outMat);
         } else if (role === 'headlight') {
           outMat = new THREE.MeshStandardMaterial({
             color: m.color ? m.color.clone() : new THREE.Color(0xeef6ff),
             map: m.map || null,
-            emissive: new THREE.Color(0xfff5e4),
-            emissiveIntensity: 0.55,
-            roughness: 0.16,
-            metalness: 0.45,
+            emissive: new THREE.Color(0xfff6e8),
+            emissiveIntensity: 0.5,
+            roughness: 0.14,
+            metalness: 0.5,
           });
           headlightMaterials.push(outMat);
+        } else if (role === 'wheel') {
+          outMat = m.clone();
+          if (outMat.envMapIntensity !== undefined) outMat.envMapIntensity = 1.55;
         } else {
           outMat = m.clone();
-          if (outMat.envMapIntensity !== undefined) outMat.envMapIntensity = 1.35;
+          if (outMat.envMapIntensity !== undefined) outMat.envMapIntensity = 1.45;
         }
         matUpgradeCache.set(m, outMat);
         return outMat;

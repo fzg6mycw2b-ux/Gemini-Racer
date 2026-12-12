@@ -51,13 +51,13 @@
     },
     "lod0": {
       "file": "assets/cars/giulia_qv.glb",
-      "tris": 75597,
-      "kb": 1822
+      "tris": 129551,
+      "kb": 2440
     },
     "lod1": {
       "file": "assets/cars/giulia_qv_lod1.glb",
-      "tris": 26619,
-      "kb": 1173
+      "tris": 26006,
+      "kb": 1176
     }
   },
   {
@@ -112,13 +112,13 @@
     },
     "lod0": {
       "file": "assets/cars/porsche_gt3rs.glb",
-      "tris": 64004,
-      "kb": 1805
+      "tris": 92818,
+      "kb": 2175
     },
     "lod1": {
       "file": "assets/cars/porsche_gt3rs_lod1.glb",
-      "tris": 22083,
-      "kb": 824
+      "tris": 24409,
+      "kb": 856
     }
   },
   {
@@ -173,13 +173,13 @@
     },
     "lod0": {
       "file": "assets/cars/huracan_lp610.glb",
-      "tris": 64092,
-      "kb": 1047
+      "tris": 91917,
+      "kb": 1330
     },
     "lod1": {
       "file": "assets/cars/huracan_lp610_lod1.glb",
-      "tris": 28026,
-      "kb": 613
+      "tris": 27705,
+      "kb": 616
     }
   },
   {
@@ -234,13 +234,13 @@
     },
     "lod0": {
       "file": "assets/cars/ct5v_blackwing.glb",
-      "tris": 164203,
-      "kb": 2346
+      "tris": 192681,
+      "kb": 2491
     },
     "lod1": {
       "file": "assets/cars/ct5v_blackwing_lod1.glb",
-      "tris": 133390,
-      "kb": 2169
+      "tris": 132909,
+      "kb": 2176
     }
   },
   {
@@ -295,13 +295,13 @@
     },
     "lod0": {
       "file": "assets/cars/gtr_r35.glb",
-      "tris": 70902,
-      "kb": 1256
+      "tris": 98374,
+      "kb": 1543
     },
     "lod1": {
       "file": "assets/cars/gtr_r35_lod1.glb",
-      "tris": 24090,
-      "kb": 712
+      "tris": 26005,
+      "kb": 727
     }
   },
   {
@@ -310,41 +310,41 @@
     "width": 2.078,
     "height": 1.333,
     "length": 4.784,
-    "wheelbase": 2.661,
-    "trackWidth": 0.925,
-    "wheelRadius": 0.441,
+    "wheelbase": 2.626,
+    "trackWidth": 1.413,
+    "wheelRadius": 0.378,
     "wheels": {
       "FL": {
         "center": [
-          0.46167830309332203,
-          0.4398200809955597,
-          1.2208755314350128
+          0.705596461892128,
+          0.36447587609291077,
+          1.2171190083026886
         ],
-        "radius": 0.4398200809955597
+        "radius": 0.36447587609291077
       },
       "FR": {
         "center": [
-          -0.4630783132606666,
-          0.4398200809955597,
-          1.2208755314350128
+          -0.7069828063249588,
+          0.4151323437690735,
+          1.2171190083026886
         ],
-        "radius": 0.4398200809955597
+        "radius": 0.4151323437690735
       },
       "RL": {
         "center": [
-          0.5622669830918312,
-          0.44126999378204373,
-          -1.4404789507389069
+          0.7087448090314865,
+          0.36557444930076627,
+          -1.40908482670784
         ],
-        "radius": 0.4412699937820432
+        "radius": 0.3655744493007657
       },
       "RR": {
         "center": [
-          -0.5606129616498947,
-          0.44126999378204373,
-          -1.4404789507389069
+          -0.7070907950401306,
+          0.36557444930076627,
+          -1.40908482670784
         ],
-        "radius": 0.4412699937820432
+        "radius": 0.3655744493007657
       }
     },
     "caliperDefaultHex": "#dc2626",
@@ -356,13 +356,13 @@
     },
     "lod0": {
       "file": "assets/cars/mustang_gt.glb",
-      "tris": 58847,
-      "kb": 2031
+      "tris": 85400,
+      "kb": 2387
     },
     "lod1": {
       "file": "assets/cars/mustang_gt_lod1.glb",
-      "tris": 26052,
-      "kb": 910
+      "tris": 26380,
+      "kb": 927
     }
   },
   {
@@ -417,13 +417,13 @@
     },
     "lod0": {
       "file": "assets/cars/mclaren_p1.glb",
-      "tris": 68867,
-      "kb": 1647
+      "tris": 100573,
+      "kb": 2084
     },
     "lod1": {
       "file": "assets/cars/mclaren_p1_lod1.glb",
-      "tris": 22072,
-      "kb": 854
+      "tris": 24714,
+      "kb": 905
     }
   }
 ]

@@ -11,9 +11,9 @@ export function createEnvironmentUniforms(config) {
     uHorizonColor: { value: new THREE.Color(config.horizonColor) },
     uHorizonSunColor: { value: new THREE.Color(config.horizonSunColor) },
     uZenithColor: { value: new THREE.Color(config.zenithColor) },
-    uFogDensity: { value: config.fogDensity ?? 0.00145 },
-    uFogHeightFalloff: { value: config.fogHeightFalloff ?? 0.018 },
-    uWaterLevel: { value: config.waterLevel ?? -16.0 },
+    uFogDensity: { value: config.fogDensity ?? 0.00105 },
+    uFogHeightFalloff: { value: config.fogHeightFalloff ?? 0.016 },
+    uWaterLevel: { value: config.waterLevel ?? -8.0 },
   };
 }
 
@@ -69,23 +69,24 @@ export function patchAtmosphericHorizon(material, envU) {
             float dist = length(toFrag);
             vec3 viewDir = toFrag / max(dist, 0.0001);
             float heightFactor = exp(-max(vAtmoWorldPos.y + 18.0, 0.0) * uFogHeightFalloff);
-            float fogAmt = 1.0 - exp(-dist * uFogDensity * (0.52 + 0.48 * heightFactor));
-            fogAmt = clamp(fogAmt, 0.0, 1.0);
-            float sunScatter = pow(max(dot(viewDir, normalize(uSunDir)), 0.0), 6.0);
-            vec3 aerialCol = mix(uHorizonColor, uHorizonSunColor, sunScatter * 0.72);
+            float fogAmt = 1.0 - exp(-dist * uFogDensity * (0.48 + 0.52 * heightFactor));
+            fogAmt = clamp(fogAmt, 0.0, 0.96);
+            float sunScatter = pow(max(dot(viewDir, normalize(uSunDir)), 0.0), 7.0);
+            vec3 aerialCol = mix(uHorizonColor, uHorizonSunColor, sunScatter * 0.55);
             gl_FragColor.rgb = mix(gl_FragColor.rgb, aerialCol, fogAmt);
           }`
         );
     }
   };
-  material.customProgramCacheKey = () => `atmo_${material.uuid.slice(0, 8)}`;
+  material.customProgramCacheKey = () => `atmo_v2_${material.uuid.slice(0, 8)}`;
   return material;
 }
 
 /**
- * Patches foliage canopy material with GPU wind sway (phase-varied per instance) and backlit subsurface translucency.
+ * Patches foliage canopy material with GPU wind sway (phase-varied per instance) and natural
+ * sunlit chlorophyll subsurface translucency (eliminating dark muddy shadows or orange blowouts).
  */
-export function patchFoliageWindAndSSS(material, envU, swayAmp = 0.24) {
+export function patchFoliageWindAndSSS(material, envU, swayAmp = 0.20) {
   patchAtmosphericHorizon(material, envU);
   const prevCompile = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
@@ -105,7 +106,7 @@ export function patchFoliageWindAndSSS(material, envU, swayAmp = 0.24) {
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        vLeafHeight = clamp(position.y * 0.12, 0.0, 1.0);
+        vLeafHeight = clamp(position.y * 0.11, 0.0, 1.0);
         float instSeed = 0.0;
         #ifdef USE_INSTANCING
           instSeed = instanceMatrix[3].x * 0.17 + instanceMatrix[3].z * 0.23;
@@ -126,27 +127,31 @@ export function patchFoliageWindAndSSS(material, envU, swayAmp = 0.24) {
       .replace(
         '#include <dithering_fragment>',
         `{
-          // Subtle golden-hour backlit subsurface scattering through foliage canopies
+          // Natural backlit chlorophyll leaf transmission + soft canopy bounce wrap (zero black blobs or beige blowouts)
           vec3 vDir = normalize(vAtmoWorldPos - cameraPosition);
-          float backLit = pow(clamp(dot(vDir, normalize(uSunDir)), 0.0, 1.0), 3.0);
-          vec3 sss = diffuseColor.rgb * uSunColor * (0.28 + 0.55 * backLit) * (0.35 + 0.65 * vLeafHeight);
-          gl_FragColor.rgb += sss * 0.32;
+          float backLit = pow(clamp(dot(vDir, normalize(uSunDir)), 0.0, 1.0), 3.5);
+          vec3 chloroTint = mix(vec3(0.45, 0.85, 0.30), vec3(0.75, 0.96, 0.42), backLit);
+          vec3 sss = diffuseColor.rgb * chloroTint * (0.14 + 0.36 * backLit) * (0.45 + 0.55 * vLeafHeight);
+          gl_FragColor.rgb += sss;
         }
         #include <dithering_fragment>`
       );
   };
-  material.customProgramCacheKey = () => `foliage_sss_${swayAmp}`;
+  material.customProgramCacheKey = () => `foliage_sss_v2_${swayAmp}`;
   return material;
 }
 
 /**
- * Multi-scale anti-tiled Mediterranean coastal terrain blending scrub/meadow, steep limestone cliffs, and coastal sand.
+ * Sun-drenched Mediterranean Coastal Terrain Shader:
+ * - Vibrant emerald & olive-green coastal meadows/macchia (using real Poly Haven micro-detail relief, ZERO brown dirt!)
+ * - Pale sun-kissed Amalfi stratified limestone cliffs (marble_cliff_01 tri-planar mapped so vertical cuts stay crisp)
+ * - Golden coastal cove sand & wet surf rock along the Tyrrhenian shoreline
  */
 export function createCoastalTerrainMaterial({ grassSet, cliffSet, sandSet }, envU) {
   const mat = new THREE.MeshStandardMaterial({
-    roughness: 0.92,
+    roughness: 0.90,
     metalness: 0.0,
-    envMapIntensity: 0.55,
+    envMapIntensity: 0.48,
   });
 
   mat.onBeforeCompile = (shader) => {
@@ -209,13 +214,12 @@ export function createCoastalTerrainMaterial({ grassSet, cliffSet, sandSet }, en
             f.y
           );
         }
-        // Dual-scale rotated lookup eliminates visible repetition across wide hillsides
         vec3 sampleAntiTile(sampler2D tex, vec2 uv) {
           vec3 a = texture2D(tex, uv).rgb;
-          vec2 uv2 = mat2(0.80, -0.60, 0.60, 0.80) * (uv * 0.31) + vec2(1.7, 3.1);
+          vec2 uv2 = mat2(0.80, -0.60, 0.60, 0.80) * (uv * 0.33) + vec2(1.7, 3.1);
           vec3 b = texture2D(tex, uv2).rgb;
           float m = vnoise(uv * 0.14);
-          return mix(a, b, smoothstep(0.25, 0.75, m) * 0.58);
+          return mix(a, b, smoothstep(0.25, 0.75, m) * 0.56);
         }
         vec3 sampleTriplanar(sampler2D tex, vec3 wp, vec3 wn, float scale) {
           vec3 blend = pow(abs(wn), vec3(4.0));
@@ -231,37 +235,64 @@ export function createCoastalTerrainMaterial({ grassSet, cliffSet, sandSet }, en
         `{
           vec3 wp = vTerrainWorldPos;
           vec3 wn = normalize(vTerrainWorldNorm);
-          float macroVar = vnoise(wp.xz * 0.018);
-          float detailVar = vnoise(wp.xz * 0.085);
+          float macroVar = vnoise(wp.xz * 0.016);
+          float midVar = vnoise(wp.xz * 0.055 + vec2(3.1, 7.4));
+          float detailVar = vnoise(wp.xz * 0.18);
 
-          vec3 grassCol = sampleAntiTile(uGrassDiff, wp.xz * 0.09);
-          // Warm Mediterranean maquis / sun-kissed olive scrub variation
-          vec3 warmScrub = grassCol * vec3(1.08, 0.96, 0.78);
-          vec3 deepMeadow = grassCol * vec3(0.76, 0.90, 0.72);
-          grassCol = mix(deepMeadow, warmScrub, smoothstep(0.3, 0.75, macroVar));
+          // Sample real Poly Haven leafy_grass micro-detail & normal variation, re-graded cleanly into
+          // lush sunlit Mediterranean emerald/olive chlorophyll greens (strictly zero brown dirt!)
+          vec3 rawGrassA = sampleAntiTile(uGrassDiff, wp.xz * 0.12);
+          vec3 rawGrassB = sampleAntiTile(uGrassDiff, wp.xz * 0.34);
+          float grassDetail = clamp(dot(mix(rawGrassA, rawGrassB, 0.45), vec3(0.28, 0.58, 0.14)) * 2.15, 0.48, 1.35);
 
-          // Tri-planar limestone cliff projection so vertical cliffs NEVER stretch
-          vec3 cliffMacro = sampleTriplanar(uCliffDiff, wp, wn, 0.055);
-          vec3 cliffMicro = sampleTriplanar(uCliffDiff, wp, wn, 0.19);
-          vec3 cliffCol = mix(cliffMacro, cliffMicro, 0.42) * vec3(1.08, 1.02, 0.93);
-          // Subtle warm coastal limestone strata bands
-          float strata = sin(wp.y * 0.55 + macroVar * 4.5) * 0.08;
+          vec3 lushEmerald = vec3(0.11, 0.36, 0.085);
+          vec3 sunlitMeadow = vec3(0.20, 0.48, 0.12);
+          vec3 oliveMaquis = vec3(0.14, 0.31, 0.105);
+          vec3 baseGrass = mix(lushEmerald, sunlitMeadow, smoothstep(0.28, 0.76, macroVar));
+          baseGrass = mix(baseGrass, oliveMaquis, smoothstep(0.42, 0.84, midVar) * 0.52);
+          vec3 grassCol = baseGrass * grassDetail;
+          // Sunlit warm micro-blade highlights on sun-facing slopes
+          float sunSlope = clamp(dot(wn, normalize(uSunDir)), 0.0, 1.0);
+          grassCol *= (0.88 + 0.24 * sunSlope);
+
+          // Sun-kissed pale Italian coastal limestone cliffs (marble_cliff_01 tri-planar projection)
+          vec3 cliffMacro = sampleTriplanar(uCliffDiff, wp, wn, 0.048);
+          vec3 cliffMicro = sampleTriplanar(uCliffDiff, wp, wn, 0.16);
+          vec3 cliffCol = mix(cliffMacro, cliffMicro, 0.45) * vec3(1.06, 1.04, 0.98);
+          // Natural horizontal coastal limestone strata bands + subtle green moss in ledges
+          float strata = sin(wp.y * 0.62 + macroVar * 5.0) * 0.075;
           cliffCol *= (1.0 + strata);
+          float ledgeMoss = smoothstep(0.45, 0.78, wn.y) * smoothstep(0.45, 0.72, detailVar);
+          cliffCol = mix(cliffCol, lushEmerald * 1.15, ledgeMoss * 0.42);
 
-          vec3 sandCol = sampleAntiTile(uSandDiff, wp.xz * 0.11) * vec3(1.04, 0.99, 0.91);
+          vec3 sandCol = sampleAntiTile(uSandDiff, wp.xz * 0.12) * vec3(1.12, 1.06, 0.95);
 
-          // Blend by slope + altitude + noise
+          // Blend by slope + altitude + noise (cleanly exposing limestone on steep road cuts & sea cliffs)
           float slope = 1.0 - clamp(wn.y, 0.0, 1.0);
-          float cliffMask = smoothstep(0.16, 0.34, slope + (detailVar - 0.5) * 0.08);
-          float shoreMask = 1.0 - smoothstep(uWaterLevel + 0.5, uWaterLevel + 6.5, wp.y);
-          float wetShore = 1.0 - smoothstep(uWaterLevel - 0.3, uWaterLevel + 2.2, wp.y);
+          float cliffMask = smoothstep(0.20, 0.38, slope + (detailVar - 0.5) * 0.07);
+          float shoreMask = 1.0 - smoothstep(uWaterLevel + 0.5, uWaterLevel + 5.8, wp.y);
+          float wetShore = 1.0 - smoothstep(uWaterLevel - 0.3, uWaterLevel + 2.0, wp.y);
 
           vec3 col = mix(grassCol, cliffCol, cliffMask);
           col = mix(col, sandCol, shoreMask * (1.0 - cliffMask * 0.55));
-          // Darken wet surf zone right above water line
-          col *= mix(1.0, 0.55, wetShore);
+          col *= mix(1.0, 0.58, wetShore);
 
           diffuseColor.rgb *= col;
+        }`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        {
+          // Subtle world-space micro-normal relief from grass & limestone cliff maps for crisp raking sunlight
+          vec3 wp = vTerrainWorldPos;
+          vec3 wn = normalize(vTerrainWorldNorm);
+          float slope = 1.0 - clamp(wn.y, 0.0, 1.0);
+          float cliffMask = smoothstep(0.20, 0.38, slope);
+          vec3 gN = texture2D(uGrassNor, wp.xz * 0.22).rgb * 2.0 - 1.0;
+          vec3 cN = sampleTriplanar(uCliffNor, wp, wn, 0.11) * 2.0 - 1.0;
+          vec3 microN = mix(gN * 0.32, cN * 0.55, cliffMask);
+          normal = normalize(normal + vec3(microN.x, microN.y * 0.35, microN.z) * 0.42);
         }`
       )
       .replace(
@@ -269,7 +300,7 @@ export function createCoastalTerrainMaterial({ grassSet, cliffSet, sandSet }, en
         `float roughnessFactor = roughness;
         {
           float wetShore = 1.0 - smoothstep(uWaterLevel - 0.2, uWaterLevel + 1.8, vTerrainWorldPos.y);
-          roughnessFactor = mix(roughnessFactor, 0.22, wetShore);
+          roughnessFactor = mix(roughnessFactor, 0.24, wetShore);
         }`
       )
       .replace(
@@ -279,10 +310,10 @@ export function createCoastalTerrainMaterial({ grassSet, cliffSet, sandSet }, en
           float dist = length(toFrag);
           vec3 viewDir = toFrag / max(dist, 0.0001);
           float heightFactor = exp(-max(vTerrainWorldPos.y + 18.0, 0.0) * uFogHeightFalloff);
-          float fogAmt = 1.0 - exp(-dist * uFogDensity * (0.52 + 0.48 * heightFactor));
-          float sunScatter = pow(max(dot(viewDir, normalize(uSunDir)), 0.0), 6.0);
-          vec3 aerialCol = mix(uHorizonColor, uHorizonSunColor, sunScatter * 0.72);
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, aerialCol, clamp(fogAmt, 0.0, 1.0));
+          float fogAmt = 1.0 - exp(-dist * uFogDensity * (0.48 + 0.52 * heightFactor));
+          float sunScatter = pow(max(dot(viewDir, normalize(uSunDir)), 0.0), 7.0);
+          vec3 aerialCol = mix(uHorizonColor, uHorizonSunColor, sunScatter * 0.55);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, aerialCol, clamp(fogAmt, 0.0, 0.96));
         }`
       );
   };
@@ -290,19 +321,20 @@ export function createCoastalTerrainMaterial({ grassSet, cliffSet, sandSet }, en
 }
 
 /**
- * Dry golden-hour coastal tarmac shader: photoscanned asphalt_track + macro asphalt_02 +
- * rubbered-in racing groove + weathered painted edge & centerline markings.
+ * Refined Dry Coastal Tarmac Shader:
+ * - Crisp aggregate normal/roughness variation (controlled 0.74..0.94 so zero blinding specular washout!)
+ * - Subtle dark rubbered-in racing grooves + sealed tar seams/cracks + crisp weathered Italian road markings
  */
 export function createDryRoadMaterial({ trackSet, detailSet }, envU) {
   const mat = new THREE.MeshStandardMaterial({
     map: trackSet.map,
     normalMap: trackSet.normalMap,
-    normalScale: new THREE.Vector2(1.25, 1.25),
+    normalScale: new THREE.Vector2(1.55, 1.55),
     aoMap: trackSet.aoMap,
     roughnessMap: trackSet.roughnessMap,
     roughness: 0.92,
-    metalness: 0.02,
-    envMapIntensity: 0.36,
+    metalness: 0.01,
+    envMapIntensity: 0.24,
   });
 
   patchAtmosphericHorizon(mat, envU);
@@ -310,6 +342,7 @@ export function createDryRoadMaterial({ trackSet, detailSet }, envU) {
   mat.onBeforeCompile = (shader, renderer) => {
     if (prev) prev(shader, renderer);
     shader.uniforms.uDetailDiff = { value: detailSet.map };
+    shader.uniforms.uDetailNor = { value: detailSet.normalMap };
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -328,7 +361,14 @@ export function createDryRoadMaterial({ trackSet, detailSet }, envU) {
         '#include <common>',
         `#include <common>
         uniform sampler2D uDetailDiff;
-        varying vec2 vRoadUv;`
+        uniform sampler2D uDetailNor;
+        varying vec2 vRoadUv;
+
+        float roadHash(vec2 p) {
+          p = fract(p * vec2(127.1, 311.7));
+          p += dot(p, p + 34.12);
+          return fract(p.x * p.y);
+        }`
       )
       .replace(
         '#include <map_fragment>',
@@ -336,23 +376,34 @@ export function createDryRoadMaterial({ trackSet, detailSet }, envU) {
         {
           float u = vRoadUv.x;
           float v = vRoadUv.y;
-          vec3 macroAsph = texture2D(uDetailDiff, vec2(u * 2.2, v * 0.24)).rgb;
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * (0.72 + macroAsph * 0.56), 0.45);
+          vec3 macroAsph = texture2D(uDetailDiff, vec2(u * 2.6, v * 0.28)).rgb;
+          vec3 fineGrit = texture2D(uDetailDiff, vec2(u * 11.0, v * 1.4)).rgb;
+
+          // Rich sun-baked dark Mediterranean charcoal tarmac (high contrast against pale limestone & red Giulia!)
+          diffuseColor.rgb *= vec3(0.76, 0.77, 0.79);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * (0.68 + macroAsph * 0.62), 0.48);
+          diffuseColor.rgb *= (0.90 + fineGrit.r * 0.22);
 
           // Rubbered-in racing groove along tire tracks
-          float grooveL = exp(-pow((u - 0.34) / 0.095, 2.0));
-          float grooveR = exp(-pow((u - 0.66) / 0.095, 2.0));
+          float grooveL = exp(-pow((u - 0.33) / 0.088, 2.0));
+          float grooveR = exp(-pow((u - 0.67) / 0.088, 2.0));
           float groove = clamp(grooveL + grooveR, 0.0, 1.0);
-          diffuseColor.rgb *= (1.0 - groove * 0.22);
+          diffuseColor.rgb *= (1.0 - groove * 0.24);
 
-          // Weathered white outer edge lines & subtle dashed centerline
-          float wear = clamp(0.65 + macroAsph.r * 0.6, 0.55, 1.0);
-          float edgeL = smoothstep(0.014, 0.005, abs(u - 0.052));
-          float edgeR = smoothstep(0.014, 0.005, abs(u - 0.948));
-          float dash = step(0.45, fract(v * 0.085));
-          float centerLine = smoothstep(0.010, 0.004, abs(u - 0.5)) * dash * 0.42;
-          float paint = clamp((edgeL + edgeR) * 0.85 + centerLine, 0.0, 1.0) * wear;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.82, 0.77), paint);
+          // Subtle sealed asphalt tar repair seams (longitudinal center seam + occasional organic crack)
+          float centerSeam = smoothstep(0.0045, 0.0012, abs(u - 0.50 + sin(v * 0.7) * 0.004));
+          float tarPatch = smoothstep(0.006, 0.0015, abs(fract(v * 0.12) - 0.5 + sin(u * 14.0) * 0.02)) * step(0.62, roadHash(vec2(floor(v * 0.12), 1.0)));
+          float tarMask = clamp(centerSeam * 0.55 + tarPatch * 0.72, 0.0, 0.8);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.058, 0.064), tarMask);
+
+          // Crisp weathered Italian road markings (white outer edge lines + dashed centerline)
+          float wear = clamp(0.72 + fineGrit.r * 0.45, 0.65, 1.0);
+          float edgeL = smoothstep(0.013, 0.004, abs(u - 0.050));
+          float edgeR = smoothstep(0.013, 0.004, abs(u - 0.950));
+          float dash = step(0.48, fract(v * 0.32));
+          float centerLine = smoothstep(0.009, 0.003, abs(u - 0.5)) * dash * 0.72;
+          float paint = clamp((edgeL + edgeR) * 0.90 + centerLine, 0.0, 1.0) * wear;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.90, 0.89, 0.85), paint);
         }`
       )
       .replace(
@@ -360,13 +411,17 @@ export function createDryRoadMaterial({ trackSet, detailSet }, envU) {
         `#include <roughnessmap_fragment>
         {
           float u = vRoadUv.x;
-          float grooveL = exp(-pow((u - 0.34) / 0.1, 2.0));
-          float grooveR = exp(-pow((u - 0.66) / 0.1, 2.0));
-          roughnessFactor = clamp(roughnessFactor - (grooveL + grooveR) * 0.10, 0.62, 0.96);
+          float v = vRoadUv.y;
+          float grooveL = exp(-pow((u - 0.33) / 0.095, 2.0));
+          float grooveR = exp(-pow((u - 0.67) / 0.095, 2.0));
+          float centerSeam = smoothstep(0.0045, 0.0012, abs(u - 0.50 + sin(v * 0.7) * 0.004));
+          // Matte sun-baked asphalt (0.76..0.95) prevents distracting specular glare streaks, shiny tar seams catch subtle glint
+          roughnessFactor = clamp(0.86 + (roughnessFactor - 0.5) * 0.24 - (grooveL + grooveR) * 0.07, 0.74, 0.95);
+          roughnessFactor = mix(roughnessFactor, 0.32, centerSeam * 0.55);
         }`
       );
   };
-  mat.customProgramCacheKey = () => 'dry_coastal_road';
+  mat.customProgramCacheKey = () => 'dry_coastal_road_v2';
   return mat;
 }
 
@@ -374,19 +429,18 @@ export function createDryRoadMaterial({ trackSet, detailSet }, envU) {
  * Wet-tarmac neon night street shader:
  * - Deep obsidian rain-soaked photoscanned asphalt + world-space procedural puddle mask
  * - Near-mirror roughness (0.04) & flattened raindrop-rippled normals inside puddles
- * - Dark gritty damp tarmac outside puddles
- * - High-contrast neon reflection streaks inside puddles from baked top-down lightmap!
+ * - High-contrast neon reflection streaks inside puddles from baked top-down lightmap
  */
 export function createWetNightRoadMaterial({ trackSet, detailSet }, lightmapTex, lightmapBounds, envU) {
   const mat = new THREE.MeshStandardMaterial({
     map: trackSet.map,
     normalMap: trackSet.normalMap,
-    normalScale: new THREE.Vector2(1.2, 1.2),
+    normalScale: new THREE.Vector2(1.35, 1.35),
     aoMap: trackSet.aoMap,
     roughnessMap: trackSet.roughnessMap,
     roughness: 0.44,
     metalness: 0.08,
-    envMapIntensity: 1.15,
+    envMapIntensity: 1.12,
   });
 
   patchAtmosphericHorizon(mat, envU);
@@ -441,7 +495,7 @@ export function createWetNightRoadMaterial({ trackSet, detailSet }, lightmapTex,
           float n1 = wNoise(xz * 0.065);
           float n2 = wNoise(xz * 0.17 + vec2(4.2, 1.9));
           float f = n1 * 0.62 + n2 * 0.38;
-          return smoothstep(0.51, 0.61, f);
+          return smoothstep(0.50, 0.60, f);
         }`
       )
       .replace(
@@ -451,17 +505,15 @@ export function createWetNightRoadMaterial({ trackSet, detailSet }, lightmapTex,
           float u = vRoadUv.x;
           float v = vRoadUv.y;
           float puddle = puddleField(vAtmoWorldPos.xz);
-          vec3 macro = texture2D(uDetailDiff, vec2(u * 2.0, v * 0.25)).rgb;
+          vec3 macro = texture2D(uDetailDiff, vec2(u * 2.2, v * 0.25)).rgb;
 
-          // Rich dark obsidian wet asphalt; puddles even darker & mirror-like!
-          diffuseColor.rgb *= mix(0.28, 0.14, puddle) * (0.78 + macro.r * 0.42);
+          diffuseColor.rgb *= mix(0.26, 0.12, puddle) * (0.76 + macro.r * 0.44);
 
-          // Crisp urban road markings (double amber center + white edge lines)
-          float edgeL = smoothstep(0.014, 0.005, abs(u - 0.055));
-          float edgeR = smoothstep(0.014, 0.005, abs(u - 0.945));
-          float dblY = smoothstep(0.008, 0.003, abs(u - 0.486)) + smoothstep(0.008, 0.003, abs(u - 0.514));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.76, 0.82), clamp(edgeL + edgeR, 0.0, 1.0) * 0.72);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.66, 0.12), clamp(dblY, 0.0, 1.0) * 0.75);
+          float edgeL = smoothstep(0.013, 0.004, abs(u - 0.052));
+          float edgeR = smoothstep(0.013, 0.004, abs(u - 0.948));
+          float dblY = smoothstep(0.007, 0.0025, abs(u - 0.487)) + smoothstep(0.007, 0.0025, abs(u - 0.513));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.80, 0.86), clamp(edgeL + edgeR, 0.0, 1.0) * 0.76);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.68, 0.12), clamp(dblY, 0.0, 1.0) * 0.80);
         }`
       )
       .replace(
@@ -469,8 +521,7 @@ export function createWetNightRoadMaterial({ trackSet, detailSet }, lightmapTex,
         `#include <roughnessmap_fragment>
         {
           float puddle = puddleField(vAtmoWorldPos.xz);
-          // Razor-sharp contrast: near-mirror standing puddles (0.04) vs damp textured tarmac (0.46)
-          roughnessFactor = mix(clamp(roughnessFactor * 0.65, 0.36, 0.56), 0.04, puddle);
+          roughnessFactor = mix(clamp(roughnessFactor * 0.65, 0.36, 0.56), 0.035, puddle);
         }`
       )
       .replace(
@@ -479,38 +530,36 @@ export function createWetNightRoadMaterial({ trackSet, detailSet }, lightmapTex,
         {
           float puddle = puddleField(vAtmoWorldPos.xz);
           vec3 flatUp = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
-          float rip = sin(vAtmoWorldPos.x * 16.0 + uTime * 3.8) * cos(vAtmoWorldPos.z * 16.0 - uTime * 3.1) * 0.010;
-          normal = normalize(mix(normal, flatUp + vec3(rip, 0.0, -rip), puddle * 0.92));
+          float rip = sin(vAtmoWorldPos.x * 16.0 + uTime * 3.8) * cos(vAtmoWorldPos.z * 16.0 - uTime * 3.1) * 0.009;
+          normal = normalize(mix(normal, flatUp + vec3(rip, 0.0, -rip), puddle * 0.93));
         }`
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         {
-          // High-contrast wet asphalt neon reflections: dark outside puddles, vivid shimmering mirror streaks inside puddles!
           float puddle = puddleField(vAtmoWorldPos.xz);
           vec2 lmUv = (vAtmoWorldPos.xz - uLmMin) / uLmSize;
           vec3 toCam = normalize(cameraPosition - vAtmoWorldPos);
-          vec2 reflUv = lmUv - toCam.xz * (0.018 + 0.014 * puddle);
+          vec2 reflUv = lmUv - toCam.xz * (0.018 + 0.015 * puddle);
           vec3 spill = texture2D(uLightmap, clamp(lmUv, 0.002, 0.998)).rgb;
           vec3 refl = texture2D(uLightmap, clamp(reflUv, 0.002, 0.998)).rgb;
-          // Apply power curve so only concentrated lamp/neon cores reflect vividly without washing out dark tarmac!
           spill = pow(max(spill, vec3(0.0)), vec3(1.65));
-          refl = pow(max(refl, vec3(0.0)), vec3(1.45));
-          float fresnel = pow(1.0 - max(dot(vec3(0.0, 1.0, 0.0), toCam), 0.0), 2.8);
-          float puddleRefl = mix(0.06, 0.72, puddle) * (0.35 + 0.95 * fresnel);
+          refl = pow(max(refl, vec3(0.0)), vec3(1.42));
+          float fresnel = pow(1.0 - max(dot(vec3(0.0, 1.0, 0.0), toCam), 0.0), 2.6);
+          float puddleRefl = mix(0.06, 0.78, puddle) * (0.38 + 0.95 * fresnel);
           totalEmissiveRadiance += spill * 0.14 + refl * puddleRefl;
         }`
       );
   };
-  mat.customProgramCacheKey = () => 'wet_neon_night_road';
+  mat.customProgramCacheKey = () => 'wet_neon_night_road_v2';
   return mat;
 }
 
 /**
- * Animated Mediterranean Ocean ShaderMaterial:
- * 4-wave Gerstner vertex swell, dual scrolling analytic wave normals, Schlick Fresnel sky reflections,
- * golden-hour solar glitter path, shallow turquoise absorption, and animated coastal shoreline foam.
+ * Animated Tyrrhenian / Mediterranean Ocean ShaderMaterial:
+ * - Deep sapphire-to-turquoise Amalfi coastal water (never muddy beige!)
+ * - Crisp azure sky Fresnel reflection, golden sun glitter path, and frothy white shoreline cove foam
  */
 export function createOceanMaterial(envU, skyTexture) {
   return new THREE.ShaderMaterial({
@@ -532,9 +581,9 @@ export function createOceanMaterial(envU, skyTexture) {
       void main() {
         vec4 wp = modelMatrix * vec4(position, 1.0);
         float t = uTime;
-        float w1 = sin(wp.x * 0.045 + wp.z * 0.032 + t * 1.15) * 0.38;
-        float w2 = sin(wp.x * -0.028 + wp.z * 0.068 + t * 1.48) * 0.24;
-        float w3 = cos(wp.x * 0.095 - wp.z * 0.082 + t * 2.05) * 0.12;
+        float w1 = sin(wp.x * 0.045 + wp.z * 0.032 + t * 1.15) * 0.34;
+        float w2 = sin(wp.x * -0.028 + wp.z * 0.068 + t * 1.48) * 0.22;
+        float w3 = cos(wp.x * 0.095 - wp.z * 0.082 + t * 2.05) * 0.10;
         wp.y += w1 + w2 + w3;
         vWaveH = w1 + w2 + w3;
         vWorldPos = wp.xyz;
@@ -572,7 +621,9 @@ export function createOceanMaterial(envU, skyTexture) {
         float phi = atan(d.z, d.x);
         float theta = acos(clamp(d.y, -1.0, 1.0));
         vec2 uv = vec2(phi / 6.2831853 + 0.5, 1.0 - theta / 3.14159265);
-        return min(texture2D(uSkyMap, uv).rgb, vec3(6.0));
+        vec3 hdr = min(texture2D(uSkyMap, uv).rgb, vec3(5.0));
+        vec3 azureSky = mix(uHorizonColor, uZenithColor, pow(clamp(d.y, 0.0, 1.0), 0.55));
+        return mix(hdr, azureSky, 0.42);
       }
 
       void main() {
@@ -580,55 +631,55 @@ export function createOceanMaterial(envU, skyTexture) {
         float dist = length(toFrag);
         vec3 viewDir = toFrag / max(dist, 0.0001);
 
-        // Dual-scale scrolling wave normals
-        vec2 p1 = vWorldPos.xz * 0.14 + vec2(uTime * 0.42, uTime * 0.25);
-        vec2 p2 = vWorldPos.xz * 0.36 + vec2(-uTime * 0.31, uTime * 0.54);
-        float eps = 0.22;
-        float h0 = vnoise(p1) * 0.65 + vnoise(p2) * 0.35;
-        float hx = vnoise(p1 + vec2(eps, 0.0)) * 0.65 + vnoise(p2 + vec2(eps, 0.0)) * 0.35;
-        float hz = vnoise(p1 + vec2(0.0, eps)) * 0.65 + vnoise(p2 + vec2(0.0, eps)) * 0.35;
-        // Attenuate high-frequency ripple over distance to eliminate specular aliasing
-        float detailFade = exp(-dist * 0.0022);
-        vec3 N = normalize(vec3((h0 - hx) * 1.15 * detailFade, 1.0, (h0 - hz) * 1.15 * detailFade));
+        // Dual-scale scrolling Mediterranean sea ripples
+        vec2 p1 = vWorldPos.xz * 0.15 + vec2(uTime * 0.40, uTime * 0.24);
+        vec2 p2 = vWorldPos.xz * 0.40 + vec2(-uTime * 0.30, uTime * 0.52);
+        float eps = 0.20;
+        float h0 = vnoise(p1) * 0.62 + vnoise(p2) * 0.38;
+        float hx = vnoise(p1 + vec2(eps, 0.0)) * 0.62 + vnoise(p2 + vec2(eps, 0.0)) * 0.38;
+        float hz = vnoise(p1 + vec2(0.0, eps)) * 0.62 + vnoise(p2 + vec2(0.0, eps)) * 0.38;
+        float detailFade = exp(-dist * 0.0020);
+        vec3 N = normalize(vec3((h0 - hx) * 1.25 * detailFade, 1.0, (h0 - hz) * 1.25 * detailFade));
 
         vec3 V = -viewDir;
         vec3 L = normalize(uSunDir);
         float NoV = max(dot(N, V), 0.0);
-        float fresnel = 0.02 + 0.98 * pow(1.0 - NoV, 5.0);
+        float fresnel = 0.03 + 0.97 * pow(1.0 - NoV, 4.5);
 
         vec3 R = reflect(viewDir, N);
-        R.y = max(R.y, 0.015);
+        R.y = max(R.y, 0.02);
         vec3 skyRefl = sampleSky(R);
-        // Tint with warm golden-hour reflection lift
-        skyRefl = mix(skyRefl, uHorizonSunColor * 1.1, 0.18);
 
-        // Deep Mediterranean Tyrrhenian sapphire -> turquoise coastal absorption
-        vec3 deepWater = vec3(0.018, 0.085, 0.145);
-        vec3 shallowWater = vec3(0.04, 0.25, 0.29);
-        float coastProx = smoothstep(520.0, 120.0, length(vWorldPos.xz));
-        vec3 waterCol = mix(deepWater, shallowWater, coastProx * 0.62);
-        // Subsurface wave crest emerald scatter
-        waterCol += vec3(0.03, 0.14, 0.12) * max(vWaveH, 0.0) * max(dot(viewDir, L), 0.0);
+        // Vivid Tyrrhenian Sapphire -> Luminous Amalfi Cove Turquoise
+        vec3 deepSapphire = vec3(0.014, 0.115, 0.295);
+        vec3 coveTurquoise = vec3(0.025, 0.38, 0.44);
+        // Coastal shelf near the Amalfi road (-X side around x = -15..-110) glows bright turquoise!
+        float coastProx = smoothstep(-280.0, -18.0, vWorldPos.x) * smoothstep(520.0, 90.0, abs(vWorldPos.z));
+        vec3 waterCol = mix(deepSapphire, coveTurquoise, clamp(coastProx * 0.78, 0.0, 0.82));
+        // Sunlit emerald-turquoise subsurface crest scatter
+        waterCol += vec3(0.02, 0.24, 0.24) * max(vWaveH, 0.0) * (0.45 + 0.55 * max(dot(viewDir, L), 0.0));
 
-        // Crisp sun glitter path across wave facets
+        // Crisp sparkling sun glitter path across wave facets
         vec3 H = normalize(L + V);
-        float specTight = pow(max(dot(N, H), 0.0), 320.0) * 4.2;
-        float specBroad = pow(max(dot(N, H), 0.0), 28.0) * 0.35;
+        float specTight = pow(max(dot(N, H), 0.0), 380.0) * 4.8;
+        float specBroad = pow(max(dot(N, H), 0.0), 34.0) * 0.32;
         vec3 sunGlint = uSunColor * (specTight + specBroad);
 
-        // Animated whitecap & coastal foam patches
-        float foamNoise = vnoise(vWorldPos.xz * 0.22 + vec2(uTime * 0.2, -uTime * 0.15));
-        float crestFoam = smoothstep(0.62, 0.85, foamNoise + vWaveH * 0.35) * 0.25 * detailFade;
+        // Animated whitecaps + frothy shoreline cove foam near coastal rocks
+        float foamNoise = vnoise(vWorldPos.xz * 0.24 + vec2(uTime * 0.22, -uTime * 0.16));
+        float crestFoam = smoothstep(0.64, 0.86, foamNoise + vWaveH * 0.35) * 0.28 * detailFade;
+        float shoreLineFoam = smoothstep(-70.0, -14.0, vWorldPos.x) * smoothstep(0.42, 0.72, foamNoise) * 0.52 * detailFade;
 
-        vec3 col = mix(waterCol, skyRefl, clamp(fresnel * 0.92 + 0.08, 0.0, 1.0)) + sunGlint;
-        col = mix(col, vec3(0.88, 0.90, 0.92), crestFoam);
+        // Keep vibrant sapphire/turquoise body color dominant while reflecting sky cleanly at grazing angles
+        vec3 col = mix(waterCol, skyRefl, clamp(fresnel * 0.68 + 0.06, 0.0, 0.85)) + sunGlint;
+        col = mix(col, vec3(0.92, 0.96, 0.98), clamp(crestFoam + shoreLineFoam, 0.0, 0.75));
 
-        // Seamless horizon haze matching terrain & sky dome exactly (zero hard horizon seam!)
-        float fogAmt = 1.0 - exp(-dist * uFogDensity * 1.05);
-        float horizonDissolve = smoothstep(420.0, 1250.0, dist);
+        // Seamless Mediterranean coastal horizon mist
+        float fogAmt = 1.0 - exp(-dist * uFogDensity * 1.02);
+        float horizonDissolve = smoothstep(460.0, 1320.0, dist);
         fogAmt = max(fogAmt, horizonDissolve);
-        float sunScatter = pow(max(dot(viewDir, L), 0.0), 6.0);
-        vec3 aerialCol = mix(uHorizonColor, uHorizonSunColor, sunScatter * 0.72);
+        float sunScatter = pow(max(dot(viewDir, L), 0.0), 7.0);
+        vec3 aerialCol = mix(uHorizonColor, uHorizonSunColor, sunScatter * 0.55);
         col = mix(col, aerialCol, clamp(fogAmt, 0.0, 1.0));
 
         gl_FragColor = vec4(min(col, vec3(8.5)), 1.0);
@@ -639,8 +690,8 @@ export function createOceanMaterial(envU, skyTexture) {
 }
 
 /**
- * 3D Interior-Mapping Parallax Window Shader for Circuito Notturno skyscrapers & shopfronts.
- * Raycasts each window pane into a virtual 3D room box with lit ceilings, walls, blinds, and varied Kelvin temperatures.
+ * Refined 3D Interior-Mapping Parallax Window Shader for Circuito Notturno skyscrapers & shopfronts.
+ * Crisp architectural window bays (2.2m x 2.75m), recessed vertical mullions, curtains, and varied Kelvin interiors.
  */
 export function createInteriorMappingWindowMaterial(envU, skyTexture) {
   return new THREE.ShaderMaterial({
@@ -697,102 +748,91 @@ export function createInteriorMappingWindowMaterial(envU, skyTexture) {
         vec3 B = normalize(vBitangent);
         vec3 toFrag = vWorldPos - cameraPosition;
         float dist = length(toFrag);
-        vec3 V = toFrag / max(dist, 0.0001); // ray from camera into building
+        vec3 V = toFrag / max(dist, 0.0001);
 
-        // Window grid in meters (UV is already in world meters on facades)
-        vec2 cellSize = vec2(3.4, 3.3);
+        // Refined human-scale skyscraper curtain-wall window bays (2.2m wide x 2.75m floor height)
+        vec2 cellSize = vec2(2.2, 2.75);
         vec2 grid = vUv / cellSize;
         vec2 cellId = floor(grid);
         vec2 cellUv = fract(grid);
 
-        // Architectural mullions & concrete spandrel frame
-        float frameX = step(0.08, cellUv.x) * step(cellUv.x, 0.92);
-        float frameY = step(0.14, cellUv.y) * step(cellUv.y, 0.88);
-        float mullionMid = 1.0 - step(0.025, abs(cellUv.x - 0.5)) * 0.0;
-        float isGlass = frameX * frameY;
+        // Crisp anodized aluminum mullions, concrete spandrel band, and fine center transom
+        float frameX = step(0.09, cellUv.x) * step(cellUv.x, 0.91);
+        float frameY = step(0.18, cellUv.y) * step(cellUv.y, 0.88);
+        float midMullion = smoothstep(0.018, 0.026, abs(cellUv.x - 0.5));
+        float isGlass = frameX * frameY * midMullion;
 
-        float seed = hash21(cellId + floor(vWorldPos.xz * 0.04));
+        float seed = hash21(cellId + floor(vWorldPos.xz * 0.05));
         float seed2 = hash21(cellId * 1.7 + vec2(9.1, 3.7));
-        float litProb = step(0.36, seed); // ~64% of rooms softly lit at night
+        float litProb = step(0.44, seed); // ~56% realistic night occupancy so contrast stays dramatic
 
-        // Tangent-space view ray for 3D interior room ray-box intersection
         vec3 rayTS = vec3(dot(V, T), dot(V, B), dot(V, -N));
-        rayTS.z = max(rayTS.z, 0.12);
+        rayTS.z = max(rayTS.z, 0.14);
 
-        // Room coordinates in [0, 1]^3 with depth = 1.15
         vec3 pos = vec3(cellUv.x, cellUv.y, 0.0);
         vec3 invRay = 1.0 / (rayTS + vec3(1e-5));
         vec3 tMax = vec3(
           (rayTS.x > 0.0 ? 1.0 - pos.x : -pos.x) * invRay.x,
           (rayTS.y > 0.0 ? 1.0 - pos.y : -pos.y) * invRay.y,
-          1.15 * invRay.z
+          1.2 * invRay.z
         );
         float tHit = min(min(tMax.x, tMax.y), tMax.z);
         vec3 hit = pos + rayTS * tHit;
 
-        // Determine hit surface: ceiling, floor, back wall, or side wall
-        vec3 roomCol = vec3(0.02, 0.025, 0.04);
+        vec3 roomCol = vec3(0.018, 0.024, 0.038);
         if (litProb > 0.5) {
-          // Varied color temperatures: warm apartment amber, neutral office, subtle cyan/rose studio
-          vec3 warmApt = vec3(1.45, 0.96, 0.52);
-          vec3 coolOff = vec3(0.86, 1.04, 1.32);
-          vec3 studioCyan = vec3(0.42, 1.05, 1.25);
-          vec3 accentWarm = vec3(1.35, 0.62, 0.42);
-          vec3 lightTint = seed2 < 0.50 ? warmApt : (seed2 < 0.80 ? coolOff : (seed2 < 0.92 ? studioCyan : accentWarm));
-          float intensity = 0.55 + 0.85 * hash21(cellId + vec2(4.1, 8.3));
+          vec3 warmApt = vec3(1.32, 0.88, 0.46);
+          vec3 coolOff = vec3(0.80, 0.98, 1.24);
+          vec3 studioCyan = vec3(0.36, 0.96, 1.18);
+          vec3 accentWarm = vec3(1.22, 0.58, 0.38);
+          vec3 lightTint = seed2 < 0.52 ? warmApt : (seed2 < 0.82 ? coolOff : (seed2 < 0.92 ? studioCyan : accentWarm));
+          float intensity = 0.48 + 0.72 * hash21(cellId + vec2(4.1, 8.3));
 
           float isCeil = step(0.98, hit.y);
           float isFloor = step(hit.y, 0.02);
-          float isBack = step(1.13, hit.z);
+          float isBack = step(1.18, hit.z);
 
-          // Ceiling fixture glow vs painted walls vs dark floor furniture silhouette
           float lampPatch = smoothstep(0.38, 0.12, length(hit.xz - vec2(0.5, 0.55)));
-          vec3 wallShade = mix(vec3(0.32, 0.31, 0.34), vec3(0.55, 0.52, 0.48), hit.y);
-          // Subtle shelving / desk silhouette on back wall
-          float furn = step(hit.y, 0.32 + 0.12 * sin(hit.x * 12.0 + seed * 6.0));
-          wallShade *= mix(1.0, 0.42, furn * isBack);
+          vec3 wallShade = mix(vec3(0.28, 0.28, 0.32), vec3(0.50, 0.48, 0.46), hit.y);
+          float furn = step(hit.y, 0.30 + 0.12 * sin(hit.x * 12.0 + seed * 6.0));
+          wallShade *= mix(1.0, 0.38, furn * isBack);
 
           roomCol = wallShade * lightTint * intensity;
-          roomCol += isCeil * lightTint * (0.65 + lampPatch * 1.45) * intensity;
-          roomCol *= mix(1.0, 0.35, isFloor);
+          roomCol += isCeil * lightTint * (0.58 + lampPatch * 1.32) * intensity;
+          roomCol *= mix(1.0, 0.32, isFloor);
+          roomCol *= mix(1.0, 0.52, clamp(hit.z / 1.2, 0.0, 1.0));
 
-          // Depth occlusion inside room
-          roomCol *= mix(1.0, 0.55, clamp(hit.z / 1.15, 0.0, 1.0));
-
-          // Venetian blinds / curtains partially drawn on upper pane
-          float blindH = 0.52 + 0.36 * fract(seed * 13.7);
+          float blindH = 0.54 + 0.34 * fract(seed * 13.7);
           if (cellUv.y > blindH && seed2 < 0.65) {
             float slats = 0.72 + 0.28 * sin(cellUv.y * 95.0);
-            roomCol = mix(roomCol * 0.25, lightTint * 0.48 * slats, 0.78);
+            roomCol = mix(roomCol * 0.22, lightTint * 0.44 * slats, 0.78);
           }
         }
 
-        // Exterior night glass Fresnel reflection of city sky + neon bounce
         float NoV = max(dot(N, -V), 0.0);
-        float fresnel = 0.06 + 0.86 * pow(1.0 - NoV, 4.0);
+        float fresnel = 0.07 + 0.88 * pow(1.0 - NoV, 4.0);
         vec3 R = reflect(V, N);
         float phi = atan(R.z, R.x);
         float theta = acos(clamp(R.y, -1.0, 1.0));
         vec2 skyUv = vec2(phi / 6.2831853 + 0.5, 1.0 - theta / 3.14159265);
-        vec3 glassRefl = min(texture2D(uSkyMap, skyUv).rgb, vec3(3.0)) * 0.85 + vec3(0.06, 0.11, 0.18);
+        vec3 glassRefl = min(texture2D(uSkyMap, skyUv).rgb, vec3(2.8)) * 0.85 + vec3(0.05, 0.09, 0.16);
 
-        vec3 glassFinal = mix(roomCol, glassRefl, fresnel * 0.62);
-        // Dark anodized architectural mullion frame
-        vec3 frameCol = vec3(0.045, 0.052, 0.068) + vec3(0.02, 0.03, 0.05) * fresnel;
+        vec3 glassFinal = mix(roomCol, glassRefl, fresnel * 0.65);
+        vec3 frameCol = vec3(0.038, 0.045, 0.062) + vec3(0.018, 0.028, 0.046) * fresnel;
         vec3 col = mix(frameCol, glassFinal, isGlass);
 
-        // Distance aerial night haze
         float fogAmt = 1.0 - exp(-dist * uFogDensity);
         col = mix(col, uHorizonColor, clamp(fogAmt, 0.0, 1.0));
 
-        gl_FragColor = vec4(min(col, vec3(7.0)), 1.0);
+        gl_FragColor = vec4(min(col, vec3(6.0)), 1.0);
       }
     `,
   });
 }
 
 /**
- * Seamless HDR sky dome with synchronized horizon glow so distant landscape merges invisibly.
+ * Seamless HDR sky dome with crisp azure-to-golden coastal atmosphere (or deep midnight skyline)
+ * synchronized seamlessly with aerial perspective horizon mist (zero horizon seam).
  */
 export function createSkyDomeMaterial(hdrTex, envU, exposureMult = 1.0) {
   return new THREE.ShaderMaterial({
@@ -830,19 +870,19 @@ export function createSkyDomeMaterial(hdrTex, envU, exposureMult = 1.0) {
         vec2 uv = vec2(phi / 6.2831853 + 0.5, 1.0 - theta / 3.14159265);
         vec3 hdr = min(texture2D(uSkyMap, uv).rgb, vec3(9.0)) * uExposure;
 
-        // Atmospheric twilight gradient blended gently with real HDRI clouds & sun disc
+        // Crisp atmospheric gradient blended cleanly with real Poly Haven Pure Sky clouds & sun disc
         float elev = clamp(d.y, 0.0, 1.0);
-        vec3 gradSky = mix(uHorizonColor, uZenithColor, pow(elev, 0.55));
-        float sunGlow = pow(max(dot(d, normalize(uSunDir)), 0.0), 8.0);
-        gradSky += uHorizonSunColor * sunGlow * 0.55;
-        vec3 sky = mix(hdr, max(hdr, gradSky), 0.58);
+        vec3 gradSky = mix(uHorizonColor, uZenithColor, pow(elev, 0.52));
+        float sunGlow = pow(max(dot(d, normalize(uSunDir)), 0.0), 10.0);
+        gradSky += uHorizonSunColor * sunGlow * 0.42;
+        vec3 sky = mix(hdr, gradSky, 0.28);
 
-        // Smooth horizon band matching aerial perspective haze exactly (zero seam!)
-        float horizonBand = exp(-abs(d.y) * 11.0);
-        float belowHorizon = smoothstep(0.02, -0.10, d.y);
-        float sunScatter = pow(max(dot(d, normalize(uSunDir)), 0.0), 6.0);
-        vec3 atmoHorizon = mix(uHorizonColor, uHorizonSunColor, sunScatter * 0.72);
-        vec3 col = mix(sky, atmoHorizon, max(horizonBand * 0.65, belowHorizon));
+        // Smooth horizon mist band matching terrain & ocean fog exactly (zero hard seam!)
+        float horizonBand = exp(-abs(d.y) * 14.0);
+        float belowHorizon = smoothstep(0.015, -0.09, d.y);
+        float sunScatter = pow(max(dot(d, normalize(uSunDir)), 0.0), 7.0);
+        vec3 atmoHorizon = mix(uHorizonColor, uHorizonSunColor, sunScatter * 0.55);
+        vec3 col = mix(sky, atmoHorizon, max(horizonBand * 0.55, belowHorizon));
 
         gl_FragColor = vec4(min(col, vec3(9.0)), 1.0);
       }

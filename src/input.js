@@ -52,16 +52,16 @@ export class InputController {
       if (this.callbacks.onFirstGesture) this.callbacks.onFirstGesture();
     };
 
-    // Left-thumb slide-crossover steering pad: sliding across center switches Left <-> Right instantly
+    // Left-thumb slide-crossover steering pad: sliding across center switches Left <-> Right cleanly
     const updateSteerFromX = (clientX) => {
       const rect = steerPad.getBoundingClientRect();
       const rel = (clientX - rect.left) / Math.max(1, rect.width);
-      // Small deadband around center divider is intentionally tiny (0.48..0.52) for crisp S-curve flicks
-      if (rel < 0.49) {
+      // Clean 8% center deadband prevents accidental opposite-direction jitter while keeping S-curve flicks effortless
+      if (rel < 0.46) {
         this.touchSteer = 1;
         btnLeft.classList.add('active');
         btnRight.classList.remove('active');
-      } else if (rel > 0.51) {
+      } else if (rel > 0.54) {
         this.touchSteer = -1;
         btnRight.classList.add('active');
         btnLeft.classList.remove('active');

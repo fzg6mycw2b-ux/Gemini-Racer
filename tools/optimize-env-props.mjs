@@ -5,19 +5,19 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, meshopt, prune, quantize, reorder, simplify, weld } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 
-// Target AAA mobile instanced prop triangle budgets (preserves full 1K Poly Haven PBR normal/roughness/diffuse maps!)
+// Target AAA mobile instanced prop triangle budgets (clean silhouettes, zero jagged decimation spikes)
 const TARGETS = {
-  'coastal_cliff_04.glb': 2800,
-  'coast_rocks_01.glb': 2200,
-  'boulder_01.glb': 1400,
-  'namaqualand_boulder_02.glb': 1400,
-  'concrete_road_barrier.glb': 650,
-  'concrete_road_barrier_02.glb': 650,
-  'street_lamp_01.glb': 950,
-  'street_lamp_02.glb': 950,
-  'exterior_aircon_unit.glb': 550,
-  'shrub_sorrel_01.glb': 700,
-  'grass_bermuda_01.glb': 450,
+  'coastal_cliff_04.glb': 4200,
+  'coast_rocks_01.glb': 3200,
+  'boulder_01.glb': 2400,
+  'namaqualand_boulder_02.glb': 2400,
+  'concrete_road_barrier.glb': 1100,
+  'concrete_road_barrier_02.glb': 1100,
+  'street_lamp_01.glb': 1200,
+  'street_lamp_02.glb': 1200,
+  'exterior_aircon_unit.glb': 750,
+  'shrub_sorrel_01.glb': 900,
+  'grass_bermuda_01.glb': 650,
 };
 
 function countTris(doc) {
@@ -52,14 +52,16 @@ async function main() {
       console.log(`[SKIP] ${file.padEnd(32)} ${before} tris`);
       continue;
     }
-    const ratio = Math.max(0.008, targetTris / before);
+    const ratio = Math.max(0.02, targetTris / before);
+    const weldTol = file === 'boulder_01.glb' ? 0.008 : 0.0008;
+    const errLim = file === 'boulder_01.glb' ? 0.06 : 0.025;
     await doc.transform(
       dedup(),
-      weld({ tolerance: 0.002 }),
-      simplify({ simplifier: MeshoptSimplifier, ratio, error: 0.18 }),
+      weld({ tolerance: weldTol }),
+      simplify({ simplifier: MeshoptSimplifier, ratio, error: errLim }),
       prune(),
       reorder({ encoder: MeshoptEncoder }),
-      quantize(),
+      quantize({ quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 12 }),
       meshopt({ encoder: MeshoptEncoder, level: 'medium' })
     );
     await io.write(full, doc);

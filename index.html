@@ -5,9 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0a0c10" />
   <title>GEMINI RACER — Alfa Romeo Giulia Quadrifoglio 3D Showcase</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230c0e12'/><rect x='5' y='6' width='6' height='20' fill='%23008c45'/><rect x='13' y='6' width='6' height='20' fill='%23f4f5f0'/><rect x='21' y='6' width='6' height='20' fill='%23cd212a'/></svg>" />
-  <meta name="description" content="Flagship mobile-first 3D WebGL2 racing showcase featuring the Alfa Romeo Giulia Quadrifoglio, photorealistic Amalfi coastal & wet neon night circuits, and tactile touch-drift physics." />
+  <meta name="description" content="Flagship mobile-first 3D WebGL2 racing showcase featuring the Alfa Romeo Giulia Quadrifoglio, sunlit Amalfi coastal & wet neon night circuits, and tactile iPhone landscape drift physics." />
   <link rel="stylesheet" href="./styles/main.css" />
   <script type="importmap">
     {
@@ -33,6 +34,19 @@
     </div>
   </div>
 
+  <!-- Dismissible Portrait Rotate-to-Landscape Hint (iPhone Landscape-First) -->
+  <div id="portrait-overlay" class="portrait-overlay">
+    <div class="portrait-card">
+      <div class="portrait-icon" aria-hidden="true">📱↻</div>
+      <div class="brand-kicker">OPTIMIZED FOR IPHONE LANDSCAPE</div>
+      <h2 class="portrait-title">Rotate Your Device</h2>
+      <p class="portrait-desc">Gemini Racer is engineered for wide 19.5:9 two-thumb landscape control with full Dynamic Island &amp; Home Bar safe-area ergonomics.</p>
+      <button id="btn-dismiss-portrait" class="launch-btn launch-secondary portrait-dismiss-btn" type="button">
+        <span class="launch-title">CONTINUE IN PORTRAIT</span>
+      </button>
+    </div>
+  </div>
+
   <!-- LIVE 3D SHOWROOM MENU OVERLAY -->
   <div id="showroom-ui" class="showroom-ui hidden">
     <header class="showroom-top">
@@ -48,31 +62,34 @@
 
       <div class="showroom-top-right">
         <div class="track-switcher" role="group" aria-label="Select Circuit">
-          <button id="btn-track-coastal" class="track-pill active" data-track="coastal">
+          <button id="btn-track-coastal" class="track-pill active" data-track="coastal" type="button">
             <span class="pill-label">COSTIERA D'ORO</span>
-            <span class="pill-meta">AMALFI GOLDEN HOUR</span>
+            <span class="pill-meta">SUNLIT AMALFI COAST</span>
           </button>
-          <button id="btn-track-night" class="track-pill" data-track="night">
+          <button id="btn-track-night" class="track-pill" data-track="night" type="button">
             <span class="pill-label">CIRCUITO NOTTURNO</span>
             <span class="pill-meta">WET NEON NIGHT</span>
           </button>
         </div>
-        <button id="btn-mute-showroom" class="icon-btn" title="Toggle Audio" aria-label="Toggle Audio">🔊</button>
+        <button id="btn-audio-status" class="audio-pill-btn" title="Enable / Toggle Audio" aria-label="Toggle Audio" type="button">
+          <span id="audio-pill-icon" class="audio-pill-icon">♪</span>
+          <span id="audio-pill-text" class="audio-pill-text">TAP AUDIO</span>
+        </button>
       </div>
     </header>
 
     <footer class="showroom-bottom">
       <section class="car-showcase-panel">
         <div class="car-header-row">
-          <div>
+          <div class="car-id-block">
             <div id="showroom-car-brand" class="car-brand">ALFA ROMEO</div>
             <div id="showroom-car-name" class="car-name">Giulia Quadrifoglio</div>
             <div id="showroom-car-tagline" class="car-tagline">2.9L Twin-Turbo V6 • 510 HP • RWD</div>
           </div>
           <div class="car-nav-arrows">
-            <button id="btn-car-prev" class="nav-arrow-btn" aria-label="Previous Car">‹</button>
+            <button id="btn-car-prev" class="nav-arrow-btn" aria-label="Previous Car" type="button">‹</button>
             <span id="showroom-car-index" class="car-index-text">1 / 7</span>
-            <button id="btn-car-next" class="nav-arrow-btn" aria-label="Next Car">›</button>
+            <button id="btn-car-next" class="nav-arrow-btn" aria-label="Next Car" type="button">›</button>
           </div>
         </div>
 
@@ -83,19 +100,19 @@
       </section>
 
       <section class="mode-launch-panel">
-        <button id="btn-start-race" class="launch-btn launch-primary">
+        <button id="btn-start-race" class="launch-btn launch-primary" type="button">
           <span class="launch-title">RACE</span>
-          <span class="launch-sub">3 LAPS • GRID START VS 4 AI</span>
+          <span class="launch-sub">3 LAPS • VS 4 AI</span>
         </button>
-        <button id="btn-start-freerun" class="launch-btn launch-secondary">
+        <button id="btn-start-freerun" class="launch-btn launch-secondary" type="button">
           <span class="launch-title">FREE RUN</span>
-          <span class="launch-sub">TIME TRIAL GHOST • DRIFT SCORE</span>
+          <span class="launch-sub">GHOST • DRIFT SCORE</span>
         </button>
       </section>
     </footer>
   </div>
 
-  <!-- IN-GAME MOTORSPORT HUD & IPHONE TOUCH CONTROLS -->
+  <!-- IN-GAME MOTORSPORT HUD & IPHONE LANDSCAPE TOUCH CONTROLS -->
   <div id="hud-ui" class="hud-ui hidden">
     <div class="hud-top">
       <div class="hud-top-left">
@@ -136,15 +153,15 @@
       </div>
 
       <div class="hud-top-right">
-        <button id="btn-cam" class="hud-action-btn" title="Switch Camera (C)">
+        <button id="btn-cam" class="hud-action-btn" title="Switch Camera (C)" type="button">
           <span class="hud-micro">CAM</span>
           <span id="hud-cam-label" class="hud-action-val">CHASE</span>
         </button>
-        <button id="btn-reset" class="hud-action-btn" title="Reset to Track (R)">
+        <button id="btn-reset" class="hud-action-btn" title="Reset to Track (R)" type="button">
           <span class="hud-micro">TRACK</span>
           <span class="hud-action-val">RESET</span>
         </button>
-        <button id="btn-pause" class="hud-action-btn" title="Pause (Esc)">
+        <button id="btn-pause" class="hud-action-btn" title="Pause (Esc)" type="button">
           <span class="hud-micro">MENU</span>
           <span class="hud-action-val">❚❚</span>
         </button>
@@ -154,15 +171,14 @@
     <!-- Countdown Banner -->
     <div id="countdown-banner" class="countdown-banner hidden">3</div>
 
-    <!-- Bottom Telemetry Cluster (Tachometer Arc + Gear + Speed) -->
+    <!-- Sleek Low-Profile Bottom Telemetry Bar (Zero Car Overlap!) -->
     <div class="hud-bottom-center">
-      <div class="cluster-gauge">
-        <svg class="tach-svg" viewBox="0 0 220 112" aria-hidden="true">
-          <path d="M 18 100 A 92 92 0 0 1 202 100" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="10" stroke-linecap="round" />
-          <path id="tach-redline" d="M 176 34 A 92 92 0 0 1 202 100" fill="none" stroke="rgba(220,38,38,0.45)" stroke-width="10" stroke-linecap="round" />
-          <path id="tach-arc" d="M 18 100 A 92 92 0 0 1 202 100" fill="none" stroke="#f5f5f4" stroke-width="10" stroke-linecap="round" stroke-dasharray="289" stroke-dashoffset="289" />
-        </svg>
-        <div class="cluster-readout">
+      <div class="telemetry-bar">
+        <div class="rpm-strip-track">
+          <div id="tach-fill" class="rpm-strip-fill"></div>
+          <div class="rpm-redline-tick"></div>
+        </div>
+        <div class="telemetry-main">
           <div id="hud-gear" class="cluster-gear">1</div>
           <div class="cluster-speed-wrap">
             <div id="hud-speed" class="cluster-speed">0</div>
@@ -173,7 +189,7 @@
       </div>
     </div>
 
-    <!-- iPhone Touch Control Deck -->
+    <!-- Ergonomic iPhone Landscape Thumb-Arc Touch Controls -->
     <div class="touch-controls">
       <!-- Left Thumb Slide-Crossover Steering Arrow Pad -->
       <div id="steer-pad" class="steer-pad" role="group" aria-label="Steering">
@@ -190,7 +206,7 @@
         </div>
       </div>
 
-      <!-- Right Thumb Pedal Cluster: Handbrake (Drift), Brake/Reverse, Gas -->
+      <!-- Right Thumb-Arc Pedal Cluster: Drift (E-Brake), Brake/Rev, Gas -->
       <div class="pedal-cluster">
         <button id="btn-drift" class="pedal-btn pedal-drift" type="button">
           <span class="pedal-label">DRIFT</span>
@@ -208,20 +224,53 @@
     </div>
   </div>
 
-  <!-- PAUSE / RACE FINISH MODAL -->
+  <!-- PAUSE / SETTINGS / RACE FINISH MODAL -->
   <div id="modal-overlay" class="modal-overlay hidden">
     <div class="modal-card">
-      <div id="modal-kicker" class="brand-kicker">SESSION PAUSED</div>
-      <h2 id="modal-title" class="modal-title">COSTIERA D'ORO</h2>
+      <div class="modal-header">
+        <div>
+          <div id="modal-kicker" class="brand-kicker">SESSION PAUSED</div>
+          <h2 id="modal-title" class="modal-title">COSTIERA D'ORO</h2>
+        </div>
+      </div>
+
       <div id="modal-results" class="modal-results hidden"></div>
+
+      <!-- Landscape-Friendly Inline Driving & Audio Settings -->
+      <div id="modal-settings" class="modal-settings">
+        <div class="setting-row">
+          <span class="setting-label">STEERING SENSITIVITY</span>
+          <div class="seg-group" id="setting-steer-group" role="group" aria-label="Steering Sensitivity">
+            <button class="seg-btn" data-steer="low" type="button">LOW</button>
+            <button class="seg-btn active" data-steer="normal" type="button">NORMAL</button>
+            <button class="seg-btn" data-steer="sharp" type="button">SHARP</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">GRAPHICS QUALITY</span>
+          <div class="seg-group" id="setting-quality-group" role="group" aria-label="Graphics Quality">
+            <button class="seg-btn" data-quality="performance" type="button">PERF</button>
+            <button class="seg-btn active" data-quality="auto" type="button">AUTO</button>
+            <button class="seg-btn" data-quality="high" type="button">HIGH</button>
+          </div>
+        </div>
+        <div class="setting-row setting-row-audio">
+          <span class="setting-label">AUDIO MIX</span>
+          <div class="audio-toggles">
+            <button id="btn-toggle-music" class="toggle-chip active" type="button">MUSIC: ON</button>
+            <button id="btn-toggle-sfx" class="toggle-chip active" type="button">ENGINE/SFX: ON</button>
+          </div>
+        </div>
+      </div>
+
       <div class="modal-actions">
-        <button id="btn-modal-resume" class="launch-btn launch-primary">
+        <button id="btn-modal-resume" class="launch-btn launch-primary" type="button">
           <span class="launch-title">RESUME</span>
         </button>
-        <button id="btn-modal-restart" class="launch-btn launch-secondary">
+        <button id="btn-modal-restart" class="launch-btn launch-secondary" type="button">
           <span class="launch-title">RESTART</span>
         </button>
-        <button id="btn-modal-showroom" class="launch-btn launch-ghost">
+        <button id="btn-modal-showroom" class="launch-btn launch-ghost" type="button">
           <span class="launch-title">SHOWROOM</span>
         </button>
       </div>

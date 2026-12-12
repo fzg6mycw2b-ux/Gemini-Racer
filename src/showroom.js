@@ -146,30 +146,32 @@ export class ShowroomCamera {
     const ease = t * t * (3 - 2 * t);
 
     let desiredAz, desiredPol, desiredDist, desiredLook;
+    const isWide = this.camera.aspect > 1.75;
+    const wideDistBoost = isWide ? 0.65 : 0.0;
     if (this.shotIndex === 0) {
-      // Shot 1: Hero 3/4 front low nose & grille reflection sweep
-      desiredAz = THREE.MathUtils.lerp(0.45, 0.92, ease);
-      desiredPol = THREE.MathUtils.lerp(1.38, 1.28, ease);
-      desiredDist = THREE.MathUtils.lerp(5.1, 4.75, ease);
-      desiredLook = new THREE.Vector3(0.0, 0.76, 0.45);
+      // Shot 1: Hero 3/4 front low nose & grille reflection sweep (centered cleanly above bottom rail!)
+      desiredAz = THREE.MathUtils.lerp(0.46, 0.90, ease);
+      desiredPol = THREE.MathUtils.lerp(1.36, 1.26, ease);
+      desiredDist = THREE.MathUtils.lerp(5.55, 5.15, ease) + wideDistBoost;
+      desiredLook = new THREE.Vector3(0.0, 0.56, 0.32);
     } else if (this.shotIndex === 1) {
       // Shot 2: Front wheel & Giallo Modena yellow brake caliper macro dolly
       desiredAz = THREE.MathUtils.lerp(1.22, 1.56, ease);
-      desiredPol = 1.44;
-      desiredDist = THREE.MathUtils.lerp(3.15, 3.45, ease);
-      desiredLook = new THREE.Vector3(0.45, 0.48, 1.15);
+      desiredPol = 1.42;
+      desiredDist = THREE.MathUtils.lerp(3.25, 3.55, ease) + wideDistBoost * 0.4;
+      desiredLook = new THREE.Vector3(0.42, 0.46, 1.15);
     } else if (this.shotIndex === 2) {
       // Shot 3: Rear-quarter sculpted flank & dual-exhaust reflection orbit
       desiredAz = THREE.MathUtils.lerp(2.25, 2.85, ease);
       desiredPol = THREE.MathUtils.lerp(1.24, 1.34, ease);
-      desiredDist = THREE.MathUtils.lerp(5.2, 4.9, ease);
-      desiredLook = new THREE.Vector3(0, 0.78, -0.3);
+      desiredDist = THREE.MathUtils.lerp(5.5, 5.15, ease) + wideDistBoost;
+      desiredLook = new THREE.Vector3(0, 0.58, -0.25);
     } else {
-      // Shot 4: Dramatic high coastal / skyline crane pull-back over the live grid
+      // Shot 4: Dramatic coastal / skyline crane pull-back over the live grid
       desiredAz = THREE.MathUtils.lerp(-0.55, 0.35, ease);
-      desiredPol = THREE.MathUtils.lerp(0.88, 1.18, ease);
-      desiredDist = THREE.MathUtils.lerp(7.8, 5.6, ease);
-      desiredLook = new THREE.Vector3(0, 0.95, 0.1);
+      desiredPol = THREE.MathUtils.lerp(0.92, 1.18, ease);
+      desiredDist = THREE.MathUtils.lerp(7.9, 5.9, ease) + wideDistBoost;
+      desiredLook = new THREE.Vector3(0, 0.72, 0.1);
     }
 
     const blend = this.shotTimer < 0.12 ? 0.15 : Math.min(1, 3.2 * dt);
@@ -199,11 +201,11 @@ export class ShowroomCamera {
     const camWorld = lookWorld
       .clone()
       .addScaledVector(this.carRight, lx)
-      .addScaledVector(new THREE.Vector3(0, 1, 0), Math.max(0.32 - this.lookOffset.y, ly))
+      .addScaledVector(new THREE.Vector3(0, 1, 0), Math.max(0.36 - this.lookOffset.y, ly))
       .addScaledVector(this.carForward, lz);
 
     this.camera.position.copy(camWorld);
-    this.camera.fov = 44;
+    this.camera.fov = this.camera.aspect > 1.85 ? 40 : 42;
     this.camera.updateProjectionMatrix();
     this.camera.lookAt(lookWorld);
   }

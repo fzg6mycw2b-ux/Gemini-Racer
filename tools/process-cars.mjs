@@ -19,16 +19,19 @@ import {
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 
 const OUT_DIR = path.resolve(process.cwd(), 'assets/cars');
+const SRC_DIR = path.resolve(process.env.CAR_SRC_DIR || process.cwd());
 
-// Exact real-world dimensions & surgical material/wheel rules for all 7 uploaded cars
+// Exact real-world dimensions & studio-grade LOD0/LOD1 targets for all 7 uploaded cars
 const CAR_SPECS = [
   {
     id: 'giulia_qv',
     src: '2016_alfa_romeo_giulia_quadrifoglio.glb',
     name: 'Alfa Romeo Giulia Quadrifoglio',
     length: 4.639,
-    targetLod0Tris: 72000,
-    targetLod1Tris: 18000,
+    targetLod0Tris: 125000,
+    targetLod1Tris: 24000,
+    lod0TexSize: 2048,
+    lod0TexQuality: 88,
     paintMats: ['QuadrifoglioAlfaRomeo_GiuliaQuadrifoglio_2017Paint_Material1'],
     carbonMats: ['QuadrifoglioAlfaRomeo_GiuliaQuadrifoglio_2017Carbon1_Material1'],
     caliperMats: ['QuadrifoglioAlfaRomeo_GiuliaQuadrifoglio_2017CalliperGloss_Material1'],
@@ -43,8 +46,10 @@ const CAR_SPECS = [
     src: '2019_porsche_911_991.2_gt3_rs.glb',
     name: 'Porsche 911 GT3 RS (991.2)',
     length: 4.557,
-    targetLod0Tris: 62000,
-    targetLod1Tris: 16000,
+    targetLod0Tris: 92000,
+    targetLod1Tris: 22000,
+    lod0TexSize: 1024,
+    lod0TexQuality: 86,
     paintMats: ['991_2phong2SG1'],
     carbonMats: ['991_2phong3SG1'],
     caliperMats: ['Caliper_Color'],
@@ -59,8 +64,10 @@ const CAR_SPECS = [
     src: '2015_lamborghini_huracan_lp610-4.glb',
     name: 'Lamborghini Huracán LP610-4',
     length: 4.459,
-    targetLod0Tris: 62000,
-    targetLod1Tris: 16000,
+    targetLod0Tris: 90000,
+    targetLod1Tris: 22000,
+    lod0TexSize: 1024,
+    lod0TexQuality: 86,
     paintMats: ['Lamborghini_HuracanLP6104_2014Paint_Material'],
     carbonMats: ['Lamborghini_HuracanLP6104_2014Coloured_Material'],
     caliperMats: ['Lamborghini_HuracanLP6104_2014_CallipersCalliperGloss_Material'],
@@ -77,8 +84,10 @@ const CAR_SPECS = [
     src: 'cadillac_ct5-v_blackwing.glb',
     name: 'Cadillac CT5-V Blackwing',
     length: 4.950,
-    targetLod0Tris: 66000,
-    targetLod1Tris: 17000,
+    targetLod0Tris: 95000,
+    targetLod1Tris: 26000,
+    lod0TexSize: 1024,
+    lod0TexQuality: 86,
     paintMats: ['Material_26'],
     carbonMats: ['Material_25'],
     caliperMats: ['Material_2', 'Material_5', 'Material_8', 'Material_11'],
@@ -93,8 +102,10 @@ const CAR_SPECS = [
     src: '2017_nissan_gt-r_r35.glb',
     name: 'Nissan GT-R (R35)',
     length: 4.710,
-    targetLod0Tris: 64000,
-    targetLod1Tris: 16000,
+    targetLod0Tris: 92000,
+    targetLod1Tris: 22000,
+    lod0TexSize: 1024,
+    lod0TexQuality: 86,
     paintMats: ['NNissan_GTRTNR0_2017PaintTNR_Material1'],
     carbonMats: ['NNissan_GTRTNR0_2017Carbon1_Material1'],
     caliperMats: ['NNissan_GTRTNR0_2017_CallipersCalliperGloss_Material1'],
@@ -109,26 +120,32 @@ const CAR_SPECS = [
     src: '2015_ford_mustang_gt_s550.glb',
     name: 'Ford Mustang GT (S550)',
     length: 4.784,
-    targetLod0Tris: 58000,
-    targetLod1Tris: 15000,
+    targetLod0Tris: 88000,
+    targetLod1Tris: 22000,
+    lod0TexSize: 1024,
+    lod0TexQuality: 86,
     paintMats: ['Meshesuntitledlodahoodmmmisc31Mtl', 'Meshesuntitledlodafrontbumpermmmisc31Mtl'],
     carbonMats: [],
     caliperMats: ['Meshesuntitledlodabrakecaliperrearleftmmmisc31Mtl'],
     caliperDefaultHex: '#dc2626',
     glassMats: ['Meshesuntitledlodaglassrearmmwindows31Mtl'],
-    taillightMats: ['Meshesuntitledlodataillightlensrightmmwindows11Mtl', 'Meshesuntitledlodabrakesmmlights1Mtl'],
+    taillightMats: ['Meshesuntitledlodataillightlensrightmmwindows11Mtl', 'Meshesuntitledlodabrakesmmlights11Mtl'],
     headlightMats: ['Meshesuntitledlodabodymmlights31Mtl'],
     wheelMode: 'split_by_mat',
     wheelMatPatterns: [/tyre|wheel|rotor/i],
-    caliperMatPatterns: [], // Mustang's caliper mat includes some body parts so keep caliper mesh with body or quadrant-filter strictly inside wheel wells
+    wheelMinAbsX: 0.56,
+    wheelMaxY: 0.72,
+    caliperMatPatterns: [],
   },
   {
     id: 'mclaren_p1',
     src: 'mclaren_p1__www.vecarz.com.glb',
     name: 'McLaren P1',
     length: 4.588,
-    targetLod0Tris: 64000,
-    targetLod1Tris: 16000,
+    targetLod0Tris: 95000,
+    targetLod1Tris: 22000,
+    lod0TexSize: 1024,
+    lod0TexQuality: 86,
     paintMats: ['Carpaint'],
     carbonMats: ['Carbon_Mult50', 'INT_carbon'],
     caliperMats: ['Brake_Caliper'],
@@ -365,8 +382,10 @@ function normalizeAndRigDocument(doc, spec) {
           const mx = (bakedPos[i0 * 3] + bakedPos[i1 * 3] + bakedPos[i2 * 3]) / 3;
           const my = (bakedPos[i0 * 3 + 1] + bakedPos[i1 * 3 + 1] + bakedPos[i2 * 3 + 1]) / 3;
           const mz = (bakedPos[i0 * 3 + 2] + bakedPos[i1 * 3 + 2] + bakedPos[i2 * 3 + 2]) / 3;
-          // Wheels always sit near outer X (|x| > 0.35m), low Y (< 0.82m), and near axles (|z| > 0.55m)
-          if (my < 0.82 && Math.abs(mx) > 0.32 && Math.abs(mz) > 0.55) {
+          // Wheels always sit near outer X, low Y, and near axles
+          const minAbsX = spec.wheelMinAbsX ?? 0.32;
+          const maxY = spec.wheelMaxY ?? 0.82;
+          if (my < maxY && Math.abs(mx) > minAbsX && Math.abs(mz) > 0.55) {
             const q = (mz >= 0 ? 'F' : 'R') + (mx >= 0 ? 'L' : 'R');
             quads[q].push(i0, i1, i2);
           } else {
@@ -561,23 +580,24 @@ async function sanitizeAndCompressTextures(doc, texSize, quality) {
   }
 }
 
-async function exportOptimized(io, doc, outPath, targetTris, texSize, quality) {
+async function exportOptimized(io, doc, outPath, targetTris, texSize, quality, isHeroLod0 = false) {
   const curTris = getTriangleCount(doc);
   const ratio = Math.min(1, targetTris / Math.max(1, curTris));
 
   await sanitizeAndCompressTextures(doc, texSize, quality);
 
+  const isLod1 = targetTris < 30000;
   const transforms = [
     dedup(),
-    weld({ tolerance: 0.0004 }),
+    weld({ tolerance: isLod1 ? 0.0018 : 0.00025 }),
   ];
 
-  if (ratio < 0.96) {
+  if (ratio < 0.98) {
     transforms.push(
       simplify({
         simplifier: MeshoptSimplifier,
         ratio,
-        error: targetTris < 25000 ? 0.014 : 0.0035,
+        error: isLod1 ? 0.022 : isHeroLod0 ? 0.0012 : 0.0018,
       })
     );
   }
@@ -585,7 +605,11 @@ async function exportOptimized(io, doc, outPath, targetTris, texSize, quality) {
   transforms.push(
     prune(),
     reorder({ encoder: MeshoptEncoder }),
-    quantize({ quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 12 }),
+    quantize({
+      quantizePosition: isLod1 ? 14 : isHeroLod0 ? 16 : 15,
+      quantizeNormal: isLod1 ? 10 : 12,
+      quantizeTexcoord: isLod1 ? 12 : 14,
+    }),
     meshopt({ encoder: MeshoptEncoder, level: 'medium' })
   );
 
@@ -607,8 +631,9 @@ async function main() {
   const manifest = [];
 
   for (const spec of CAR_SPECS) {
-    console.log(`\n[CAR] Processing ${spec.name} (${spec.src})...`);
-    const doc0 = await readSafeGlb(io, spec.src);
+    const srcPath = path.join(SRC_DIR, spec.src);
+    console.log(`\n[CAR] Processing ${spec.name} (${srcPath})...`);
+    const doc0 = await readSafeGlb(io, srcPath);
     const rawTris = getTriangleCount(doc0);
     const meta = normalizeAndRigDocument(doc0, spec);
 
@@ -619,8 +644,16 @@ async function main() {
     const lod1Path = path.join(OUT_DIR, `${spec.id}_lod1.glb`);
 
     const [r0, r1] = await Promise.all([
-      exportOptimized(io, doc0, lod0Path, spec.targetLod0Tris, 1024, 82),
-      exportOptimized(io, doc1, lod1Path, spec.targetLod1Tris, 512, 74),
+      exportOptimized(
+        io,
+        doc0,
+        lod0Path,
+        spec.targetLod0Tris,
+        spec.lod0TexSize ?? 1024,
+        spec.lod0TexQuality ?? 86,
+        spec.id === 'giulia_qv'
+      ),
+      exportOptimized(io, doc1, lod1Path, spec.targetLod1Tris, 512, 76, false),
     ]);
 
     meta.lod0 = { file: `assets/cars/${spec.id}.glb`, tris: r0.tris, kb: r0.kb };
@@ -628,7 +661,7 @@ async function main() {
     manifest.push(meta);
 
     console.log(
-      `  ✓ ${spec.id}: ${rawTris.toLocaleString()} -> LOD0 ${r0.tris.toLocaleString()} tris (${r0.kb} KB) | LOD1 ${r1.tris.toLocaleString()} tris (${r1.kb} KB) | L=${meta.length}m WB=${meta.wheelbase}m R=${meta.wheelRadius}m`
+      `  ✓ ${spec.id}: ${rawTris.toLocaleString()} -> LOD0 ${r0.tris.toLocaleString()} tris (${r0.kb} KB) | LOD1 ${r1.tris.toLocaleString()} tris (${r1.kb} KB) | L=${meta.length}m WB=${meta.wheelbase}m TW=${meta.trackWidth}m R=${meta.wheelRadius}m`
     );
   }
 

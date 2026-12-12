@@ -80,4 +80,23 @@ for (let i = 0; i < 120 * 2.2; i++) {
 console.log(`[TEST 4] Release Recovery -> state=${car.driftState} slip=${car.getSlipAngleDeg().toFixed(2)}°`);
 assert(car.driftState === 'GRIP', `Failed to recover cleanly to GRIP (state=${car.driftState})`);
 
-console.log('\n✓ All 120 Hz sim-cade & decoupled touch-drift physics checks PASSED!');
+// 5. Test V2 Micro-Tap Surgical Stability: 100 ms Left tap at 120 km/h (33.33 m/s)
+car.placeOnTrack(spline, 100, 0);
+car.setSteeringSensitivity('normal');
+car.vel.set(0, 0, 33.33);
+car.speed = 33.33;
+const startLat = car.lateral;
+let peakYawRate = 0;
+
+// Hold Left arrow for exactly 100 ms (12 steps at 120 Hz), then release for 350 ms (42 steps)
+for (let i = 0; i < 54; i++) {
+  const steer = i < 12 ? 1 : 0;
+  car.step(dt, { steer, throttle: 0.4, brake: 0, handbrake: 0 }, track);
+  peakYawRate = Math.max(peakYawRate, Math.abs(car.yawRate));
+}
+const deltaLat = Math.abs(car.lateral - startLat);
+console.log(`[TEST 5] 100ms Tap @ 120 km/h -> Δlat=${deltaLat.toFixed(3)}m | peakYaw=${peakYawRate.toFixed(3)} rad/s | finalSteer=${car.steerInput.toFixed(3)}`);
+assert(deltaLat > 0.04 && deltaLat < 0.55, `100ms micro-tap lateral shift out of surgical range (expected 0.04..0.55m, got ${deltaLat.toFixed(3)}m)`);
+assert(peakYawRate < 0.35, `100ms micro-tap caused wild yaw spike (${peakYawRate.toFixed(3)} rad/s)`);
+
+console.log('\n✓ All 5 120 Hz sim-cade, micro-tap steering & decoupled touch-drift physics checks PASSED!');

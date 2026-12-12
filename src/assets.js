@@ -117,7 +117,18 @@ export class AssetManager {
   }
 
   disposeTrackCaches() {
-    // Keep car GLBs cached across track switches; clear unused track textures if memory constrained
+    // Release track-specific HDRIs/PMREMs and PBR texture maps cleanly on track swap so iPhone Safari VRAM stays lean
+    for (const bundle of this.envCache.values()) {
+      bundle.pmremRT?.dispose();
+      bundle.skyTexture?.dispose();
+    }
+    this.envCache.clear();
+    for (const set of this.pbrCache.values()) {
+      set.map?.dispose();
+      set.normalMap?.dispose();
+      set.aoMap?.dispose();
+    }
+    this.pbrCache.clear();
   }
 
   disposeAll() {

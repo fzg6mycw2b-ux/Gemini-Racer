@@ -1,15 +1,21 @@
 [
   {
-    "id": "venice_sunset",
+    "id": "kloofendal_48d_partly_cloudy_puresky",
     "type": "hdri",
     "license": "CC0 1.0",
-    "source": "https://polyhaven.com/a/venice_sunset"
+    "source": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky"
   },
   {
     "id": "shanghai_bund",
     "type": "hdri",
     "license": "CC0 1.0",
     "source": "https://polyhaven.com/a/shanghai_bund"
+  },
+  {
+    "id": "asphalt_track",
+    "type": "texture",
+    "license": "CC0 1.0",
+    "source": "https://polyhaven.com/a/asphalt_track"
   },
   {
     "id": "concrete_layers_02",
@@ -30,34 +36,22 @@
     "source": "https://polyhaven.com/a/cracked_concrete_wall"
   },
   {
-    "id": "asphalt_track",
+    "id": "marble_cliff_01",
     "type": "texture",
     "license": "CC0 1.0",
-    "source": "https://polyhaven.com/a/asphalt_track"
+    "source": "https://polyhaven.com/a/marble_cliff_01"
   },
   {
-    "id": "aerial_grass_rock",
+    "id": "leafy_grass",
     "type": "texture",
     "license": "CC0 1.0",
-    "source": "https://polyhaven.com/a/aerial_grass_rock"
-  },
-  {
-    "id": "rock_face_03",
-    "type": "texture",
-    "license": "CC0 1.0",
-    "source": "https://polyhaven.com/a/rock_face_03"
+    "source": "https://polyhaven.com/a/leafy_grass"
   },
   {
     "id": "coast_sand_rocks_02",
     "type": "texture",
     "license": "CC0 1.0",
     "source": "https://polyhaven.com/a/coast_sand_rocks_02"
-  },
-  {
-    "id": "marble_cliff_01",
-    "type": "texture",
-    "license": "CC0 1.0",
-    "source": "https://polyhaven.com/a/marble_cliff_01"
   },
   {
     "id": "bark_brown_02",
@@ -108,16 +102,16 @@
     "source": "https://polyhaven.com/a/coastal_cliff_04"
   },
   {
-    "id": "namaqualand_boulder_02",
-    "type": "model",
-    "license": "CC0 1.0",
-    "source": "https://polyhaven.com/a/namaqualand_boulder_02"
-  },
-  {
     "id": "boulder_01",
     "type": "model",
     "license": "CC0 1.0",
     "source": "https://polyhaven.com/a/boulder_01"
+  },
+  {
+    "id": "namaqualand_boulder_02",
+    "type": "model",
+    "license": "CC0 1.0",
+    "source": "https://polyhaven.com/a/namaqualand_boulder_02"
   },
   {
     "id": "concrete_road_barrier_02",
@@ -132,16 +126,16 @@
     "source": "https://polyhaven.com/a/concrete_road_barrier"
   },
   {
-    "id": "street_lamp_02",
-    "type": "model",
-    "license": "CC0 1.0",
-    "source": "https://polyhaven.com/a/street_lamp_02"
-  },
-  {
     "id": "street_lamp_01",
     "type": "model",
     "license": "CC0 1.0",
     "source": "https://polyhaven.com/a/street_lamp_01"
+  },
+  {
+    "id": "street_lamp_02",
+    "type": "model",
+    "license": "CC0 1.0",
+    "source": "https://polyhaven.com/a/street_lamp_02"
   },
   {
     "id": "exterior_aircon_unit",
@@ -160,17 +154,5 @@
     "type": "model",
     "license": "CC0 1.0",
     "source": "https://polyhaven.com/a/grass_bermuda_01"
-  },
-  {
-    "id": "tree_small_02",
-    "type": "model",
-    "license": "CC0 1.0",
-    "source": "https://polyhaven.com/a/tree_small_02"
-  },
-  {
-    "id": "jacaranda_tree",
-    "type": "model",
-    "license": "CC0 1.0",
-    "source": "https://polyhaven.com/a/jacaranda_tree"
   }
 ]

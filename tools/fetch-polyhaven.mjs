@@ -10,7 +10,7 @@ const UA = 'GeminiRacerAssetPipeline/1.0 (https://github.com/fzg6mycw2b-ux/Gemin
 const OUT_ROOT = path.resolve(process.cwd(), 'assets/env');
 
 const HDRIS = [
-  { id: 'venice_sunset', out: 'hdri/venice_sunset_2k.hdr', res: '2k' },
+  { id: 'kloofendal_48d_partly_cloudy_puresky', out: 'hdri/amalfi_sunlit_puresky_2k.hdr', res: '2k' },
   { id: 'shanghai_bund', out: 'hdri/shanghai_bund_2k.hdr', res: '2k' },
 ];
 
@@ -19,9 +19,8 @@ const TEXTURES = [
   { id: 'asphalt_02', size: 1024 },
   { id: 'concrete_layers_02', size: 1024 },
   { id: 'cracked_concrete_wall', size: 1024 },
-  { id: 'rock_face_03', size: 1024 },
   { id: 'marble_cliff_01', size: 1024 },
-  { id: 'aerial_grass_rock', size: 1024 },
+  { id: 'leafy_grass', size: 1024 },
   { id: 'coast_sand_rocks_02', size: 1024 },
   { id: 'bark_brown_02', size: 1024 },
   { id: 'clay_roof_tiles', size: 1024 },
@@ -32,19 +31,17 @@ const TEXTURES = [
 ];
 
 const MODELS = [
-  { id: 'coastal_cliff_04', simplifyRatio: 0.12, error: 0.015, texSize: 1024 },
-  { id: 'coast_rocks_01', simplifyRatio: 0.18, error: 0.012, texSize: 1024 },
-  { id: 'boulder_01', simplifyRatio: 0.22, error: 0.01, texSize: 1024 },
-  { id: 'namaqualand_boulder_02', simplifyRatio: 0.25, error: 0.01, texSize: 1024 },
-  { id: 'concrete_road_barrier', simplifyRatio: 0.5, error: 0.006, texSize: 1024 },
-  { id: 'concrete_road_barrier_02', simplifyRatio: 0.5, error: 0.006, texSize: 1024 },
-  { id: 'street_lamp_01', simplifyRatio: 0.55, error: 0.006, texSize: 512 },
-  { id: 'street_lamp_02', simplifyRatio: 0.55, error: 0.006, texSize: 512 },
-  { id: 'exterior_aircon_unit', simplifyRatio: 0.45, error: 0.008, texSize: 512 },
-  { id: 'shrub_sorrel_01', simplifyRatio: 0.55, error: 0.008, texSize: 512 },
-  { id: 'grass_bermuda_01', simplifyRatio: 0.6, error: 0.008, texSize: 512 },
-  { id: 'tree_small_02', simplifyRatio: 0.12, error: 0.025, texSize: 512 },
-  { id: 'jacaranda_tree', simplifyRatio: 0.12, error: 0.025, texSize: 512 },
+  { id: 'coastal_cliff_04', simplifyRatio: 0.16, error: 0.012, texSize: 1024 },
+  { id: 'coast_rocks_01', simplifyRatio: 0.22, error: 0.01, texSize: 1024 },
+  { id: 'boulder_01', simplifyRatio: 0.28, error: 0.008, texSize: 1024 },
+  { id: 'namaqualand_boulder_02', simplifyRatio: 0.30, error: 0.008, texSize: 1024 },
+  { id: 'concrete_road_barrier', simplifyRatio: 0.65, error: 0.005, texSize: 1024 },
+  { id: 'concrete_road_barrier_02', simplifyRatio: 0.65, error: 0.005, texSize: 1024 },
+  { id: 'street_lamp_01', simplifyRatio: 0.65, error: 0.005, texSize: 512 },
+  { id: 'street_lamp_02', simplifyRatio: 0.65, error: 0.005, texSize: 512 },
+  { id: 'exterior_aircon_unit', simplifyRatio: 0.55, error: 0.006, texSize: 512 },
+  { id: 'shrub_sorrel_01', simplifyRatio: 0.65, error: 0.006, texSize: 512 },
+  { id: 'grass_bermuda_01', simplifyRatio: 0.70, error: 0.006, texSize: 512 },
 ];
 
 async function fetchWithRetry(url, tries = 4) {

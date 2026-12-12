@@ -5,24 +5,16 @@ A flagship, mobile-first 3D WebGL2 racing showcase engineered for **iPhone Safar
 ## Core Pillars
 
 ### 1. Photorealistic Environments (Zero Blocky Scenery)
-- **Costiera d'Oro (Amalfi Golden-Hour Coastal Circuit):** Unclipped Poly Haven CC0 sunset HDRI (`venice_sunset_2k.hdr`), seamless atmospheric aerial-perspective horizon haze, tri-planar anti-tiled Mediterranean limestone cliffs, animated Gerstner ocean with Fresnel sky reflections & solar glitter path, terraced Italian hillside villas with pitched terracotta roofs & shuttered windows, photoscanned limestone boulders & coastal sea stacks, and true multi-level branching **umbrella pines, Italian cypresses, and coastal olive trees** with smoothed ellipsoidal crown normals, backlit subsurface translucency, and GPU wind sway.
-- **Circuito Notturno (Wet-Tarmac Neon Night Street Circuit):** Unclipped night urban HDRI (`shanghai_bund_2k.hdr`), stepped multi-tier skyscrapers with rooftop parapets/HVACs/beacons, **3D tangent-space raycasted interior-mapping parallax windows**, deep obsidian rain-soaked asphalt with procedural mirror puddles, a baked top-down neon/streetlamp reflection lightmap paired with a rolling 5-`PointLight` dynamic pool + player `SpotLight` headlights, and photoscanned concrete Jersey barriers with glowing LED strips.
+- **Costiera d'Oro (Sunlit Amalfi Coastal Circuit):** Unclipped Poly Haven CC0 sunlit sky HDRI (`kloofendal_48d_partly_cloudy_puresky`), vivid azure-to-gold aerial-perspective horizon mist, dual-zone high-density coastal terrain blending lush emerald/olive Mediterranean hills with pale tri-planar `marble_cliff_01` limestone cliffs, continuous spline-extruded beveled W-beam guardrails and capped limestone sea-walls, sparkling sapphire-to-turquoise Tyrrhenian ocean with moored white yachts, pastel Positano hillside villas, and dense multi-level branching **umbrella pines, Italian cypresses, coastal olive trees, and Positano bougainvillea shrubs** with smoothed ellipsoidal crown normals, chlorophyll subsurface translucency, and GPU wind sway.
+- **Circuito Notturno (Wet-Tarmac Neon Night Street Circuit):** Unclipped night urban HDRI (`shanghai_bund_2k.hdr`), stepped multi-tier skyscrapers with rooftop parapets/HVACs/beacons, refined **3D tangent-space raycasted interior-mapping parallax windows**, deep obsidian rain-soaked asphalt with procedural mirror puddles, a baked top-down neon/streetlamp reflection lightmap paired with a rolling 5-`PointLight` dynamic pool + player `SpotLight` headlights, and photoscanned concrete Jersey barriers with sleek cyan LED accent strips.
 
-### 2. Studio-Grade 7-Car Roster (Lazy-Loaded Meshopt LOD0/LOD1)
-Led by the **Alfa Romeo Giulia Quadrifoglio** (2.9L Twin-Turbo V6, 510 hp, RWD, 8-speed ZF, carbon trim, Giallo Modena yellow brake calipers, 5 authentic Alfa factory paints: *Rosso Competizione*, *Montecarlo Blue*, *Verde Montreal*, *Trofeo White*, *Vulcano Black*), plus:
-- **Porsche 911 GT3 RS (991.2)** — 4.0L NA Flat-6 (9,000 RPM), 520 hp, RR
-- **Lamborghini Huracán LP610-4** — 5.2L NA V10, 610 hp, Mid-Engine AWD
-- **Cadillac CT5-V Blackwing** — 6.2L Supercharged V8, 668 hp, RWD
-- **Nissan GT-R (R35)** — 3.8L Twin-Turbo V6, 565 hp, ATTESA AWD
-- **Ford Mustang GT (S550)** — 5.0L NA Coyote V8, 460 hp, RWD
-- **McLaren P1** — 3.8L Twin-Turbo V8 Hybrid, 903 hp, Mid-Engine RWD
+### 2. Studio-Grade 7-Car Roster & Retina-Sharp Rendering
+Led by the **Alfa Romeo Giulia Quadrifoglio** (129K-tri studio LOD0 with 2K textures, 2.9L Twin-Turbo V6, 510 hp, RWD, 8-speed ZF, carbon trim, Giallo Modena yellow brake calipers, 5 authentic Alfa factory paints), plus **Porsche 911 GT3 RS (991.2)**, **Lamborghini Huracán LP610-4**, **Cadillac CT5-V Blackwing**, **Nissan GT-R (R35)**, **Ford Mustang GT (S550)**, and **McLaren P1**—rendered through a half-float 4× MSAA pipeline with NaN-safe selective bloom, ACES Filmic tone mapping, and Contrast-Adaptive Sharpening (`Auto` / `High` / `Performance` quality selector).
 
-Every vehicle features `MeshPhysicalMaterial` clearcoat paintwork, millimeter-accurate normalized dimensions, independent 4-wheel spin + front steering pivots with stationary steering-knuckle brake calipers, working emissive lighting, and grounded contact shadows.
-
-### 3. 120 Hz Sim-Cade + Dedicated Touch-Arrow Drift Physics & Procedural Web Audio
-- **Two Focused Modes:** **Race** (5-car staggered grid start vs. 4 smart racing-line AI rivals) and **Free Run / Time Trial** (`localStorage` Best-Lap Fresnel Hologram Ghost + live drift scoring & flick-chain multipliers).
-- **Decoupled Arcade-Sim Drift State Machine** (`src/physics.js` with exposed `PHYSICS_TUNING` constants): Hold a steering arrow and tap **DRIFT (Handbrake)** to enter a controlled, smoky 25°–45° slide with asymptotic anti-spin protection, momentum preservation, visual front-wheel counter-steering, persistent skid ribbons, and depth-tested half-resolution tire smoke. Slide your left thumb directly across the steering pad to **flick-chain** S-curves seamlessly!
-- **Procedural Web Audio:** Distinct synthesized cylinder voices (90° TT V6, Flat-6, V10, Supercharged V8, NA V8, Hybrid TT V8), turbo spool/BOV flutter, supercharger whine, exhaust overrun pops, tire screech, kerb rumble, off-road gravel, impacts, and Doppler-shifted AI engines.
+### 3. Progressive iPhone Touch Steering, Drift Physics & Motorsport Soundtrack
+- **Two Focused Modes:** **Race** (5-car staggered grid start vs. 4 racing-line AI rivals) and **Free Run / Time Trial** (`localStorage` Best-Lap Fresnel Hologram Ghost + live drift scoring & flick-chain multipliers).
+- **V2 Progressive Micro-Tap Touch Steering & Dedicated Drift FSM** (`src/physics.js`): Two-stage non-linear S-curve tap ramp keeps `<145 ms` micro-taps surgical (`~0.25 m` lane trim at 120 km/h with zero darting), paired with a steep speed-sensitive steering envelope, strong yaw damping, persisted `Low / Normal / Sharp` sensitivity setting, and fluid 5-state decoupled drift + S-curve flick-chaining.
+- **Dual-Theme Motorsport Soundtrack & Web Audio Engine Suite:** *Riviera Lounge* (96 BPM showroom theme) crossfading into *Apex Pulse* (126 BPM driving synthwave groove with dynamic engine ducking), bulletproof iOS Safari audio unlock, independent Music & Engine/SFX toggles, plus 6 distinct synthesized cylinder voices, turbo/BOV/supercharger, overrun pops, tire screech, and Doppler AI cars.
 
 ## Running Locally & Deploying to GitHub Pages
 

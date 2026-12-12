@@ -21,27 +21,37 @@ export const PHYSICS_TUNING = {
   LOAD_TRANSFER_LONG: 0.50,
   LOAD_TRANSFER_LAT: 0.56,
 
-  // Steering & speed-sensitivity envelope (tailored for digital touch arrows)
-  MAX_STEER_LOW_RAD: 0.54,          // ~31 deg at hairpin speeds
-  MAX_STEER_HIGH_RAD: 0.15,         // ~8.5 deg at 260 km/h for razor straight-line stability
-  STEER_RISE_RATE: 6.4,             // Snappy digital arrow turn-in
-  STEER_RETURN_RATE: 8.8,           // Fast self-centering
+  // V2 Progressive Touch-Arrow Steering & Speed-Sensitive Stability
+  MAX_STEER_LOW_RAD: 0.44,          // ~25.2 deg at hairpin speeds (< 30 km/h)
+  MAX_STEER_HIGH_RAD: 0.062,        // ~3.5 deg at 260 km/h for ultra-planted highway stability
+  STEER_SPEED_EXP: 0.56,            // Steep speed curve keeps 120-280 km/h rock-solid
+  STEER_TAP_WINDOW_SEC: 0.145,      // Micro-tap precision zone (<145ms) for tiny surgical lane trims
+  STEER_TAP_AUTHORITY: 0.18,        // Steering fraction at end of micro-tap window (~12-15% at 100ms)
+  STEER_FULL_RAMP_SEC: 0.48,        // Sustained hold time to smoothly build toward 100% cornering lock
+  STEER_RETURN_RATE: 12.0,          // Crisp self-centering when thumb lifts
+  STEER_DRIFT_RAMP_RATE: 8.0,       // Responsive angle control & S-curve flicks while actively drifting
+  GRIP_YAW_DAMPING: 7.4,            // Strong yaw damping eliminates twitchy darting/wobble
+  STEER_SENSITIVITY_PRESETS: {
+    low: 0.78,
+    normal: 1.0,
+    sharp: 1.24,
+  },
 
   // Dedicated 5-State Arcade-Sim Drift Machine (Decoupled Heading vs Velocity)
-  DRIFT_ENTRY_MIN_SPEED: 14.5,      // m/s (~52 km/h) minimum speed to initiate drift
+  DRIFT_ENTRY_MIN_SPEED: 13.5,      // m/s (~48 km/h) minimum speed to initiate drift
   DRIFT_EXIT_MIN_SPEED: 8.5,        // m/s (~30 km/h) drops cleanly back to grip below this
-  DRIFT_SWEET_ANGLE_RAD: 0.56,      // ~32 deg natural sustained drift slip angle
-  DRIFT_DEEP_ANGLE_RAD: 0.78,       // ~44.7 deg deep angle when holding steering arrow into the bend
-  DRIFT_HARD_CAP_RAD: 0.88,         // ~50.4 deg asymptotic anti-spin wall (never spins out unfairly!)
-  DRIFT_INIT_DURATION: 0.22,        // Smooth handbrake kick-out ramp time (sec)
-  DRIFT_ANGLE_SPRING: 7.4,          // Damped spring tracking target slip angle
-  DRIFT_ANGLE_DAMPING: 4.9,
-  DRIFT_ARC_BASE_YAW: 1.06,         // Base path turn rate while drifting
-  DRIFT_ARC_TIGHTEN_GAIN: 0.44,     // Holding inside arrow tightens path radius toward apex
+  DRIFT_SWEET_ANGLE_RAD: 0.54,      // ~31 deg natural sustained drift slip angle
+  DRIFT_DEEP_ANGLE_RAD: 0.76,       // ~43.5 deg deep angle when holding steering arrow into the bend
+  DRIFT_HARD_CAP_RAD: 0.86,         // ~49.3 deg asymptotic anti-spin wall (never spins out unfairly!)
+  DRIFT_INIT_DURATION: 0.24,        // Smooth handbrake kick-out ramp time (sec)
+  DRIFT_ANGLE_SPRING: 7.0,          // Damped spring tracking target slip angle
+  DRIFT_ANGLE_DAMPING: 5.1,
+  DRIFT_ARC_BASE_YAW: 1.02,         // Base path turn rate while drifting
+  DRIFT_ARC_TIGHTEN_GAIN: 0.42,     // Holding inside arrow tightens path radius toward apex
   DRIFT_ARC_WIDEN_GAIN: 0.34,       // Easing arrow widens drift arc smoothly toward outside clipping point
-  DRIFT_FLICK_WHIP_GAIN: 1.75,      // Holding opposite arrow mid-drift whips across center into S-curve chain
-  DRIFT_MOMENTUM_RETENTION: 0.935,  // Lateral energy preserved so hairpins feel fast & thrilling
-  DRIFT_RECOVERY_ALIGN_RATE: 4.6,   // Nose-to-velocity alignment rate on exit
+  DRIFT_FLICK_WHIP_GAIN: 1.68,      // Holding opposite arrow mid-drift whips across center into S-curve chain
+  DRIFT_MOMENTUM_RETENTION: 0.938,  // Lateral energy preserved so hairpins feel fast & thrilling
+  DRIFT_RECOVERY_ALIGN_RATE: 4.8,   // Nose-to-velocity alignment rate on exit
   DRIFT_RECOVERY_THRESHOLD_RAD: 0.20,
   VISUAL_COUNTERSTEER_GAIN: 0.85,   // Front wheels visibly counter-steer into the slide
 
@@ -114,8 +124,11 @@ export class VehiclePhysics {
     this.overrunPop = 0;    // 0..1 exhaust crackle trigger
     this.prevThrottle = 0;
 
-    // Controls (smoothed)
+    // Controls (smoothed with two-stage progressive S-curve tap ramp)
     this.steerInput = 0;    // +1 left, -1 right
+    this.steerHoldTime = 0; // Continuous directional hold time for progressive tap ramp
+    this.steerHoldDir = 0;  // +1, -1, or 0
+    this.steeringSensitivity = 'normal';
     this.throttle = 0;
     this.brake = 0;
     this.handbrake = 0;
@@ -152,6 +165,12 @@ export class VehiclePhysics {
     this.finishTime = 0;
   }
 
+  setSteeringSensitivity(preset) {
+    if (PHYSICS_TUNING.STEER_SENSITIVITY_PRESETS[preset]) {
+      this.steeringSensitivity = preset;
+    }
+  }
+
   placeOnTrack(spline, s, lateral = 0) {
     const smp = spline.sampleAtS(s);
     this.pos.copy(smp.pos).addScaledVector(smp.right, lateral);
@@ -166,6 +185,9 @@ export class VehiclePhysics {
     this.vel.set(0, 0, 0);
     this.speed = 0;
     this.yawRate = 0;
+    this.steerInput = 0;
+    this.steerHoldTime = 0;
+    this.steerHoldDir = 0;
 
     this.driftState = 'GRIP';
     this.driftDir = 0;
@@ -215,10 +237,56 @@ export class VehiclePhysics {
     this.overrunPop = 0;
     if (this.ghostTimer > 0) this.ghostTimer = Math.max(0, this.ghostTimer - dt);
 
-    // 1. Smooth digital touch/keyboard controls
+    // 1. V2 Two-Stage Progressive Non-Linear Touch/Keyboard Steering Ramp
     const rawSteer = THREE.MathUtils.clamp(controls.steer || 0, -1, 1);
-    const steerRate = Math.abs(rawSteer) > 0.05 ? T.STEER_RISE_RATE : T.STEER_RETURN_RATE;
-    this.steerInput += (rawSteer - this.steerInput) * Math.min(1, steerRate * dt);
+    const sensMult = T.STEER_SENSITIVITY_PRESETS[this.steeringSensitivity] ?? 1.0;
+
+    if (!this.isPlayer) {
+      // AI uses smooth proportional steering directly
+      const aiRate = Math.abs(rawSteer) > 0.05 ? 8.0 : 10.0;
+      this.steerInput += (rawSteer - this.steerInput) * Math.min(1, aiRate * dt);
+    } else if (this.driftState !== 'GRIP') {
+      // Active drift uses fluid responsive angle modulation & instant S-curve flick authority
+      const dRate = Math.abs(rawSteer) > 0.05 ? T.STEER_DRIFT_RAMP_RATE * sensMult : T.STEER_RETURN_RATE;
+      this.steerInput += (rawSteer - this.steerInput) * Math.min(1, dRate * dt);
+      this.steerHoldTime = Math.abs(rawSteer) > 0.05 ? T.STEER_TAP_WINDOW_SEC : 0;
+      this.steerHoldDir = Math.abs(rawSteer) > 0.05 ? Math.sign(rawSteer) : 0;
+    } else {
+      // GRIP mode: Two-stage micro-tap S-curve!
+      // Stage 1 (< 145 ms): gentle surgical precision ramp (100 ms tap -> ~13% authority, zero darting!)
+      // Stage 2 (145–480 ms): smooth cubic S-curve building weight toward full cornering lock
+      const rawMag = Math.abs(rawSteer);
+      if (rawMag > 0.05) {
+        const dir = Math.sign(rawSteer);
+        if (dir !== this.steerHoldDir) {
+          this.steerHoldDir = dir;
+          this.steerHoldTime = 0;
+        }
+        this.steerHoldTime += dt * sensMult;
+
+        let curveMag;
+        if (this.steerHoldTime <= T.STEER_TAP_WINDOW_SEC) {
+          const u = this.steerHoldTime / T.STEER_TAP_WINDOW_SEC;
+          curveMag = T.STEER_TAP_AUTHORITY * (u * u * (3 - 2 * u));
+        } else {
+          const v = THREE.MathUtils.clamp(
+            (this.steerHoldTime - T.STEER_TAP_WINDOW_SEC) / Math.max(0.05, T.STEER_FULL_RAMP_SEC - T.STEER_TAP_WINDOW_SEC),
+            0,
+            1
+          );
+          curveMag = T.STEER_TAP_AUTHORITY + (1.0 - T.STEER_TAP_AUTHORITY) * (v * v * (3 - 2 * v));
+        }
+
+        const targetSteer = dir * Math.min(1.0, curveMag * rawMag * (0.85 + 0.15 * sensMult));
+        this.steerInput += (targetSteer - this.steerInput) * Math.min(1, 20.0 * dt);
+      } else {
+        this.steerHoldTime = 0;
+        this.steerHoldDir = 0;
+        this.steerInput += (0 - this.steerInput) * Math.min(1, T.STEER_RETURN_RATE * dt);
+        if (Math.abs(this.steerInput) < 0.002) this.steerInput = 0;
+      }
+    }
+
     this.throttle = THREE.MathUtils.clamp(controls.throttle || 0, 0, 1);
     this.brake = THREE.MathUtils.clamp(controls.brake || 0, 0, 1);
     this.handbrake = controls.handbrake ? 1 : 0;
@@ -362,13 +430,13 @@ export class VehiclePhysics {
     const wantsHandbrakeDrift =
       (handbrakeEdge || (this.handbrake > 0.5 && this.driftState === 'GRIP')) &&
       speedMag >= T.DRIFT_ENTRY_MIN_SPEED &&
-      Math.abs(this.steerInput) > 0.22 &&
+      (Math.abs(this.steerInput) > 0.08 || Math.abs(rawSteer) > 0.25) &&
       this.gear > 0;
 
     if (this.driftState === 'GRIP') {
       if (wantsHandbrakeDrift) {
         this.driftState = 'INITIATION';
-        this.driftDir = Math.sign(this.steerInput); // +1 left drift, -1 right drift
+        this.driftDir = Math.sign(Math.abs(rawSteer) > 0.1 ? rawSteer : this.steerInput); // +1 left drift, -1 right drift
         this.driftTimer = 0;
         this.flickChainCount = 0;
       }
@@ -433,11 +501,14 @@ export class VehiclePhysics {
 
     // --- Execute Active Dynamics Branch ---
     const speedRatio = THREE.MathUtils.clamp(speedMag / 72, 0, 1);
-    const maxSteerAngle = THREE.MathUtils.lerp(T.MAX_STEER_LOW_RAD, T.MAX_STEER_HIGH_RAD, Math.pow(speedRatio, 0.72));
+    const maxSteerAngle = THREE.MathUtils.lerp(
+      T.MAX_STEER_LOW_RAD,
+      T.MAX_STEER_HIGH_RAD,
+      Math.pow(speedRatio, T.STEER_SPEED_EXP)
+    );
 
     if (this.driftState === 'GRIP') {
       // === SIM-CADE 4-WHEEL PACEJKA GRIP MODEL ===
-      // Longitudinal acceleration along car heading
       let longForce = clampedDrive - Math.sign(vForward) * (aeroDrag + rollingRes);
       if (this.gear !== -1 && brakeForce > 0) {
         if (Math.abs(vForward) > 0.35) longForce -= Math.sign(vForward) * brakeForce;
@@ -448,25 +519,28 @@ export class VehiclePhysics {
       }
 
       vForward += (longForce / sp.mass) * dt;
-      if (this.gear === -1) vForward = Math.max(vForward, -18.0); // ~65 km/h max reverse
+      if (this.gear === -1) vForward = Math.max(vForward, -18.0);
 
-      // Ackermann + Pacejka-lite lateral cornering response
+      // Ackermann + speed-damped lateral cornering response
       const wheelSteer = this.steerInput * maxSteerAngle;
       const wb = this.meta.wheelbase || 2.72;
       const desiredYawRate = (vForward / wb) * Math.tan(wheelSteer);
 
       // Friction-circle lateral limit (max lateral accel ~ trackGrip * g * (1 + downforce/weight))
       const maxLatAccel = (totalNormalLoad / sp.mass) * trackGrip * T.GRAVITY;
-      const maxYawRate = speedMag > 2.5 ? maxLatAccel / speedMag : 4.0;
+      const maxYawRate = speedMag > 2.5 ? maxLatAccel / speedMag : 3.6;
       const clampedYawRate = THREE.MathUtils.clamp(desiredYawRate, -maxYawRate, maxYawRate);
 
-      // Smooth yaw tracking with slight natural understeer/oversteer personality from frontWeightRatio
-      const yawResp = 10.5 + (0.5 - sp.frontWeightRatio) * 14.0;
+      // Weighted yaw damping eliminates nervous darting while keeping neutral straight-line poise
+      const yawResp =
+        Math.abs(rawSteer) < 0.05
+          ? T.GRIP_YAW_DAMPING * 1.45
+          : T.GRIP_YAW_DAMPING + (0.5 - sp.frontWeightRatio) * 8.0;
       this.yawRate += (clampedYawRate - this.yawRate) * Math.min(1, yawResp * dt);
       this.heading = wrapAngle(this.heading + this.yawRate * dt);
 
       // High lateral tire cornering stiffness absorbs residual side-slip cleanly
-      const latDamp = Math.exp(-(11.0 * trackGrip) * dt);
+      const latDamp = Math.exp(-(12.5 * trackGrip) * dt);
       vLateral *= latDamp;
 
       // Reconstruct world velocity

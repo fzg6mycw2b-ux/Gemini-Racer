@@ -274,17 +274,20 @@ export async function buildNightTrack(assetManager, renderer) {
   renderer.scene.environment = hdriBundle.envMap;
   renderer.scene.background = null;
   renderer.configureLighting({
-    sunColor: 0x8bb6ff,
-    sunIntensity: 0.85,
+    sunColor: 0x99c4ff,
+    sunIntensity: 0.95,
     sunDirection: envU.uSunDir.value,
-    hemiSky: 0x263a66,
-    hemiGround: 0x10131e,
-    hemiIntensity: 0.55,
-    exposure: 1.08,
-    bloomStrength: 0.42,
-    bloomThreshold: 1.02,
-    bloomRadius: 0.62,
-    envIntensity: 1.35,
+    hemiSky: 0x2c4478,
+    hemiGround: 0x121624,
+    hemiIntensity: 0.62,
+    fillColor: 0x6ba6ff,
+    fillIntensity: 0.42,
+    exposure: 1.06,
+    bloomStrength: 0.26,
+    bloomThreshold: 1.24,
+    bloomRadius: 0.38,
+    envIntensity: 1.48,
+    vibrance: 0.05,
   });
 
   // 1. Night Urban Sky Dome
@@ -454,12 +457,12 @@ export async function buildNightTrack(assetManager, renderer) {
       dummy.updateMatrix();
       ((i + (side > 0 ? 1 : 0)) % 4 === 0 ? barrier2Mats : barrier1Mats).push(dummy.matrix.clone());
 
-      // Glowing cyan/crimson LED edge ribbon running along top of street-circuit barriers
+      // Sleek cyan LED accent ribbon seated flush along each street-circuit concrete barrier crown
       if (i % 4 === 0) {
-        const lg = new THREE.BoxGeometry(0.08, 0.09, 4.6);
+        const lg = new THREE.BoxGeometry(0.045, 0.04, 2.55);
         lg.applyMatrix4(
           new THREE.Matrix4().compose(
-            new THREE.Vector3(bx - smp.right.x * side * 0.35, by + 0.92, bz - smp.right.z * side * 0.35),
+            new THREE.Vector3(bx - smp.right.x * side * 0.10, by + 0.83, bz - smp.right.z * side * 0.10),
             q,
             new THREE.Vector3(1, 1, 1)
           )
@@ -607,7 +610,7 @@ export async function buildNightTrack(assetManager, renderer) {
   if (ledStripGeos.length) {
     const lm = new THREE.Mesh(
       mergeGeometries(ledStripGeos, false),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 1.85, 2.3) })
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(0.18, 1.35, 1.72) })
     );
     ledStripGeos.forEach((g) => g.dispose());
     trackRoot.add(lm);
